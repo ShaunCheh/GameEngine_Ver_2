@@ -40,6 +40,16 @@ final class iOSGameView: UIView {
         _ = becomeFirstResponder()
     }
 
+    func handleFocusLost() {
+        resetTouchTracking()
+        runtime?.onFocusLost()
+    }
+
+    func handleFocusGained() {
+        activateInputFocus()
+        runtime?.onFocusGained()
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         forwardTouches(touches, phase: .began)
         super.touchesBegan(touches, with: event)
@@ -147,6 +157,11 @@ final class iOSGameView: UIView {
 
     private func releaseTouchIdentifier(for touch: UITouch) {
         touchIdentifiers.removeValue(forKey: ObjectIdentifier(touch))
+    }
+
+    private func resetTouchTracking() {
+        touchIdentifiers.removeAll(keepingCapacity: true)
+        nextTouchIdentifier = 1
     }
 
     private func keyCode(for press: UIPress) -> KeyCode? {

@@ -14,23 +14,57 @@ final class iOSViewController: UIViewController {
     private lazy var runtime = GameRuntime(engine: engineCore, frameDriver: frameDriver)
     private lazy var gameView = iOSGameView(runtime: runtime)
 
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
     override func loadView() {
         view = gameView
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        installApplicationLifecycleObservers()
         runtime.start()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        gameView.activateInputFocus()
+        gameView.handleFocusGained()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        gameView.handleFocusLost()
         runtime.stop()
+    }
+
+    private func installApplicationLifecycleObservers() {
+        let notificationCenter = NotificationCenter.default
+        notificationCenter.addObserver(
+            self,
+            selector: #selector(applicationWillResignActive(_:)),
+            name: UIApplication.willResignActiveNotification,
+            object: nil
+        )
+        notificationCenter.addObserver(
+            self,
+            selector: #selector(applicationDidBecomeActive(_:)),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil
+        )
+    }
+
+    @objc
+    private func applicationWillResignActive(_ notification: Notification) {
+        guard isViewLoaded, view.window != nil else { return }
+        gameView.handleFocusLost()
+    }
+
+    @objc
+    private func applicationDidBecomeActive(_ notification: Notification) {
+        guard isViewLoaded, view.window != nil else { return }
+        gameView.handleFocusGained()
     }
 }
 #endif

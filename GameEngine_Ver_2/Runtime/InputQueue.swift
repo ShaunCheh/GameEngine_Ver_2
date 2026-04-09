@@ -21,7 +21,10 @@ final class InputQueue {
         return drainedEvents
     }
 
-    func clear() {
+    @discardableResult
+    func clear() -> Int {
+        let clearedCount = pendingEvents.count
         pendingEvents.removeAll(keepingCapacity: true)
+        return clearedCount
     }
 }

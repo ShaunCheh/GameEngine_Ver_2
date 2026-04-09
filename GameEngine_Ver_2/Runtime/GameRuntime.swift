@@ -9,10 +9,20 @@ import Foundation
 
 @MainActor
 final class GameRuntime {
-    private enum RunState {
+    private enum RunState: String {
         case stopped
         case running
         case paused
+    }
+
+    private enum FocusState: String {
+        case focused
+        case unfocused
+    }
+
+    private enum PauseReason: String {
+        case explicit
+        case focusLost
     }
 
     private let engine: any EngineCore
@@ -20,6 +30,9 @@ final class GameRuntime {
     private let inputQueue: InputQueue
     private let inputSystem: InputSystem
     private var runState: RunState = .stopped
+    private var focusState: FocusState = .focused
+    private var pauseReason: PauseReason?
+    private var suppressedInputEventCount = 0
 
     private(set) var frameIndex: UInt64 = 0
     private(set) var lastDeltaTime: TimeInterval = 0
@@ -61,54 +74,87 @@ final class GameRuntime {
     func start() {
         guard runState == .stopped else { return }
 
+        let clearedPendingEvents = clearInputState()
         frameIndex = 0
         lastDeltaTime = 0
+        focusState = .focused
+        pauseReason = nil
+        suppressedInputEventCount = 0
         inputSystem.resetFrameBoundary()
         runState = .running
         frameDriver.start()
-        NSLog("[GameRuntime] started")
+        logLifecycle(event: "started", clearedPendingEvents: clearedPendingEvents)
     }
 
     func stop() {
         guard runState != .stopped else { return }
 
+        let stoppedAtFrame = frameIndex
+        let suppressedInputEvents = consumeSuppressedInputEventCount()
         frameDriver.stop()
         runState = .stopped
-        frameIndex = 0
+        pauseReason = nil
+        let clearedPendingEvents = clearInputState()
         lastDeltaTime = 0
-        clearInputState()
-        NSLog("[GameRuntime] stopped")
+        logLifecycle(
+            event: "stopped",
+            clearedPendingEvents: clearedPendingEvents,
+            suppressedInputEvents: suppressedInputEvents,
+            frameOverride: stoppedAtFrame
+        )
+        frameIndex = 0
     }
 
     func pause() {
-        guard runState == .running else { return }
-
-        runState = .paused
-        frameDriver.pause()
-        NSLog("[GameRuntime] paused")
+        setPaused(reason: .explicit, lifecycleEvent: "paused")
     }
 
     func resume() {
-        guard runState == .paused else { return }
+        guard runState == .paused, focusState == .focused else { return }
 
         runState = .running
+        pauseReason = nil
         inputSystem.resetFrameBoundary()
         frameDriver.resume()
-        NSLog("[GameRuntime] resumed")
+        logLifecycle(event: "resumed", suppressedInputEvents: consumeSuppressedInputEventCount())
     }
 
     func onRawInput(_ event: RawInputEvent) {
+        guard acceptsRawInput else {
+            suppressedInputEventCount += 1
+            return
+        }
+
         inputQueue.enqueue(event)
     }
 
     func onFocusLost() {
-        pause()
-        inputQueue.clear()
-        inputSystem.clearTransientState()
+        guard focusState == .focused else { return }
+
+        focusState = .unfocused
+
+        if runState == .running {
+            setPaused(reason: .focusLost, lifecycleEvent: "focusLost")
+            return
+        }
+
+        let clearedPendingEvents = clearInputState()
+        logLifecycle(event: "focusLost", clearedPendingEvents: clearedPendingEvents)
     }
 
     func onFocusGained() {
-        resume()
+        guard focusState == .unfocused else { return }
+
+        focusState = .focused
+
+        if runState == .paused, pauseReason == .focusLost {
+            runState = .running
+            pauseReason = nil
+            inputSystem.resetFrameBoundary()
+            frameDriver.resume()
+        }
+
+        logLifecycle(event: "focusGained", suppressedInputEvents: consumeSuppressedInputEventCount())
     }
 
     func onFrame(deltaTime: TimeInterval) {
@@ -123,9 +169,62 @@ final class GameRuntime {
         engine.update(deltaTime: deltaTime, input: inputFrame)
     }
 
-    private func clearInputState() {
-        inputQueue.clear()
+    private var acceptsRawInput: Bool {
+        runState == .running && focusState == .focused
+    }
+
+    private var pauseReasonLabel: String {
+        pauseReason?.rawValue ?? "none"
+    }
+
+    private func setPaused(reason: PauseReason, lifecycleEvent: String) {
+        guard runState == .running else { return }
+
+        let clearedPendingEvents = clearInputState()
+        runState = .paused
+        pauseReason = reason
+        frameDriver.pause()
+        logLifecycle(event: lifecycleEvent, clearedPendingEvents: clearedPendingEvents)
+    }
+
+    @discardableResult
+    private func clearInputState() -> Int {
+        let clearedPendingEvents = inputQueue.clear()
         inputSystem.clearTransientState()
+        return clearedPendingEvents
+    }
+
+    private func consumeSuppressedInputEventCount() -> Int {
+        let count = suppressedInputEventCount
+        suppressedInputEventCount = 0
+        return count
+    }
+
+    private func logLifecycle(
+        event: String,
+        clearedPendingEvents: Int = 0,
+        suppressedInputEvents: Int = 0,
+        frameOverride: UInt64? = nil
+    ) {
+        var fields = [
+            "kind=lifecycle",
+            "event=\(event)",
+            "state=\(runState.rawValue)",
+            "focus=\(focusState.rawValue)",
+            "pauseReason=\(pauseReasonLabel)",
+            "frame=\(frameOverride ?? frameIndex)",
+            "acceptingInput=\(acceptsRawInput)"
+        ]
+
+        if clearedPendingEvents > 0 {
+            fields.append("clearedPendingEvents=\(clearedPendingEvents)")
+        }
+
+        if suppressedInputEvents > 0 {
+            fields.append("suppressedInputs=\(suppressedInputEvents)")
+        }
+
+        NSLog("[GameRuntime] %@", fields.joined(separator: " "))
     }
 
     private func logFrame(deltaTime: TimeInterval, pendingEventCount: Int, inputFrame: InputFrame) {
@@ -142,18 +241,21 @@ final class GameRuntime {
         guard hasInputChanges || frameIndex <= 5 || frameIndex.isMultiple(of: 120) else { return }
 
         let deltaMilliseconds = deltaTime * 1000
-        var message = String(
-            format: "[GameRuntime] frame=%llu dt=%.2fms pendingEvents=%d",
-            frameIndex,
-            deltaMilliseconds,
-            pendingEventCount
-        )
+        var fields = [
+            "kind=frame",
+            "state=\(runState.rawValue)",
+            "focus=\(focusState.rawValue)",
+            "pauseReason=\(pauseReasonLabel)",
+            "frame=\(frameIndex)",
+            String(format: "dt=%.2fms", deltaMilliseconds),
+            "pendingEvents=\(pendingEventCount)"
+        ]
 
         if hasInputChanges {
-            message += " \(inputSummary(from: inputFrame))"
+            fields.append("input={\(inputSummary(from: inputFrame))}")
         }
 
-        NSLog("%@", message)
+        NSLog("[GameRuntime] %@", fields.joined(separator: " "))
     }
 
     private func inputSummary(from inputFrame: InputFrame) -> String {

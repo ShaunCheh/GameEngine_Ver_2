@@ -62,6 +62,16 @@ final class macOSGameView: NSView {
         window?.makeFirstResponder(self)
     }
 
+    func handleFocusLost() {
+        window?.acceptsMouseMovedEvents = false
+        runtime?.onFocusLost()
+    }
+
+    func handleFocusGained() {
+        activateInputFocus()
+        runtime?.onFocusGained()
+    }
+
     override func keyDown(with event: NSEvent) {
         forwardKeyEvent(event, isDown: true)
     }
