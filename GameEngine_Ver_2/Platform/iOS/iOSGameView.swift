@@ -10,6 +10,8 @@ import UIKit
 
 final class iOSGameView: UIView {
     weak var runtime: GameRuntime?
+    private var touchIdentifiers: [ObjectIdentifier: Int] = [:]
+    private var nextTouchIdentifier = 1
 
     init(runtime: GameRuntime) {
         self.runtime = runtime
@@ -36,6 +38,123 @@ final class iOSGameView: UIView {
     func activateInputFocus() {
         guard window != nil else { return }
         _ = becomeFirstResponder()
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        forwardTouches(touches, phase: .began)
+        super.touchesBegan(touches, with: event)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        forwardTouches(touches, phase: .moved)
+        super.touchesMoved(touches, with: event)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        forwardTouches(touches, phase: .ended)
+        super.touchesEnded(touches, with: event)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        forwardTouches(touches, phase: .cancelled)
+        super.touchesCancelled(touches, with: event)
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        forwardPresses(presses, isDown: true)
+        super.pressesBegan(presses, with: event)
+    }
+
+    override func pressesChanged(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        forwardPresses(presses, isDown: true)
+        super.pressesChanged(presses, with: event)
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        forwardPresses(presses, isDown: false)
+        super.pressesEnded(presses, with: event)
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        forwardPresses(presses, isDown: false)
+        super.pressesCancelled(presses, with: event)
+    }
+
+    private func forwardTouches(_ touches: Set<UITouch>, phase: TouchPhase) {
+        guard let runtime else { return }
+
+        let events = touches.compactMap { touch -> (touch: UITouch, id: Int)? in
+            let identifier = stableTouchIdentifier(for: touch, createIfNeeded: true)
+            return (touch, identifier)
+        }
+        .sorted(by: { $0.id < $1.id })
+
+        for entry in events {
+            let touch = entry.touch
+            let rawTouch = RawTouchEvent(
+                id: entry.id,
+                location: touch.location(in: self),
+                previousLocation: phase == .began ? nil : touch.previousLocation(in: self)
+            )
+
+            switch phase {
+            case .began:
+                runtime.onRawInput(.touchBegan(rawTouch))
+            case .moved:
+                runtime.onRawInput(.touchMoved(rawTouch))
+            case .ended:
+                runtime.onRawInput(.touchEnded(rawTouch))
+                releaseTouchIdentifier(for: touch)
+            case .cancelled:
+                runtime.onRawInput(.touchCancelled(rawTouch))
+                releaseTouchIdentifier(for: touch)
+            case .stationary:
+                break
+            }
+        }
+    }
+
+    private func forwardPresses(_ presses: Set<UIPress>, isDown: Bool) {
+        guard let runtime else { return }
+
+        let keyCodes = presses.compactMap(keyCode(for:)).sorted(by: { $0.rawValue < $1.rawValue })
+
+        for keyCode in keyCodes {
+            if isDown {
+                runtime.onRawInput(.keyDown(keyCode))
+            } else {
+                runtime.onRawInput(.keyUp(keyCode))
+            }
+        }
+    }
+
+    private func stableTouchIdentifier(for touch: UITouch, createIfNeeded: Bool) -> Int {
+        let objectIdentifier = ObjectIdentifier(touch)
+
+        if let existingIdentifier = touchIdentifiers[objectIdentifier] {
+            return existingIdentifier
+        }
+
+        let newIdentifier = nextTouchIdentifier
+        nextTouchIdentifier += 1
+
+        if createIfNeeded {
+            touchIdentifiers[objectIdentifier] = newIdentifier
+        }
+
+        return newIdentifier
+    }
+
+    private func releaseTouchIdentifier(for touch: UITouch) {
+        touchIdentifiers.removeValue(forKey: ObjectIdentifier(touch))
+    }
+
+    private func keyCode(for press: UIPress) -> KeyCode? {
+        guard let key = press.key else {
+            return nil
+        }
+
+        return KeyCode(numericCast(key.keyCode.rawValue))
     }
 }
 #endif

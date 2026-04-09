@@ -119,7 +119,7 @@ final class GameRuntime {
 
         let pendingEvents = inputQueue.drainPendingEvents()
         let inputFrame = inputSystem.sampleFrame(consuming: pendingEvents)
-        logFrame(deltaTime: deltaTime, pendingEventCount: pendingEvents.count)
+        logFrame(deltaTime: deltaTime, pendingEventCount: pendingEvents.count, inputFrame: inputFrame)
         engine.update(deltaTime: deltaTime, input: inputFrame)
     }
 
@@ -128,16 +128,59 @@ final class GameRuntime {
         inputSystem.clearTransientState()
     }
 
-    private func logFrame(deltaTime: TimeInterval, pendingEventCount: Int) {
-        guard frameIndex <= 5 || frameIndex.isMultiple(of: 120) else { return }
+    private func logFrame(deltaTime: TimeInterval, pendingEventCount: Int, inputFrame: InputFrame) {
+        let hasInputChanges =
+            !inputFrame.pressedKeysThisFrame.isEmpty
+            || !inputFrame.releasedKeysThisFrame.isEmpty
+            || !inputFrame.changedTouches.isEmpty
+
+        guard hasInputChanges || frameIndex <= 5 || frameIndex.isMultiple(of: 120) else { return }
 
         let deltaMilliseconds = deltaTime * 1000
-        let message = String(
+        var message = String(
             format: "[GameRuntime] frame=%llu dt=%.2fms pendingEvents=%d",
             frameIndex,
             deltaMilliseconds,
             pendingEventCount
         )
+
+        if hasInputChanges {
+            message += " \(inputSummary(from: inputFrame))"
+        }
+
         NSLog("%@", message)
+    }
+
+    private func inputSummary(from inputFrame: InputFrame) -> String {
+        let keysDown = formatKeyCodes(inputFrame.pressedKeys)
+        let keysPressed = formatKeyCodes(inputFrame.pressedKeysThisFrame)
+        let keysReleased = formatKeyCodes(inputFrame.releasedKeysThisFrame)
+        let touchesBegan = formatTouches(inputFrame.touchesBeganThisFrame)
+        let touchesMoved = formatTouches(inputFrame.touchesMovedThisFrame)
+        let touchesEnded = formatTouches(inputFrame.touchesEndedThisFrame)
+        let touchesCancelled = formatTouches(inputFrame.touchesCancelledThisFrame)
+
+        return """
+        keysDown=\(keysDown) keysPressed=\(keysPressed) keysReleased=\(keysReleased) activeTouches=\(inputFrame.activeTouches.count) touchesBegan=\(touchesBegan) touchesMoved=\(touchesMoved) touchesEnded=\(touchesEnded) touchesCancelled=\(touchesCancelled)
+        """
+    }
+
+    private func formatKeyCodes(_ keyCodes: Set<KeyCode>) -> String {
+        let values = keyCodes.map(\.rawValue).sorted()
+        return values.isEmpty ? "[]" : "[\(values.map(String.init).joined(separator: ","))]"
+    }
+
+    private func formatTouches(_ touches: [TouchPoint]) -> String {
+        guard !touches.isEmpty else {
+            return "[]"
+        }
+
+        let entries = touches.map { touch in
+            let location = String(format: "(%.1f,%.1f)", touch.location.x, touch.location.y)
+            let delta = String(format: "(%.1f,%.1f)", touch.delta.dx, touch.delta.dy)
+            return "#\(touch.id):\(touch.phase.rawValue)@\(location)Δ\(delta)"
+        }
+
+        return "[\(entries.joined(separator: ", "))]"
     }
 }
