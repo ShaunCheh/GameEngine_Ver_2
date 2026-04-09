@@ -10,17 +10,22 @@ import UIKit
 
 final class iOSViewController: UIViewController {
     private let engineCore = PlaceholderEngineCore()
-    private lazy var runtime = GameRuntime(engine: engineCore)
+    private let frameDriver = iOSDisplayLinkFrameDriver()
+    private lazy var runtime = GameRuntime(engine: engineCore, frameDriver: frameDriver)
     private lazy var gameView = iOSGameView(runtime: runtime)
 
     override func loadView() {
         view = gameView
     }
 
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        runtime.start()
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         gameView.activateInputFocus()
-        runtime.start()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
