@@ -9,34 +9,23 @@
 import AppKit
 
 final class macOSViewController: NSViewController {
-    private let helloLabel: NSTextField = {
-        let label = NSTextField(labelWithString: "Hello, world!")
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.font = .preferredFont(forTextStyle: .title1)
-        label.textColor = .labelColor
-        label.alignment = .center
-        label.lineBreakMode = .byWordWrapping
-        label.maximumNumberOfLines = 0
-        return label
-    }()
+    private let engineCore = PlaceholderEngineCore()
+    private lazy var runtime = GameRuntime(engine: engineCore)
+    private lazy var gameView = macOSGameView(runtime: runtime)
 
     override func loadView() {
-        view = NSView()
+        view = gameView
     }
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        gameView.activateInputFocus()
+        runtime.start()
+    }
 
-        view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        view.addSubview(helloLabel)
-
-        NSLayoutConstraint.activate([
-            helloLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            helloLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            helloLabel.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
-            helloLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
-        ])
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        runtime.stop()
     }
 }
 #endif

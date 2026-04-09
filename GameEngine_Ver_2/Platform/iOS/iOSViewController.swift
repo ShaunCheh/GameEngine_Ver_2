@@ -9,29 +9,23 @@
 import UIKit
 
 final class iOSViewController: UIViewController {
-    private let helloLabel: UILabel = {
-        let label = UILabel()
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.text = "Hello, world!"
-        label.font = .preferredFont(forTextStyle: .largeTitle)
-        label.textColor = .label
-        label.textAlignment = .center
-        label.numberOfLines = 0
-        return label
-    }()
+    private let engineCore = PlaceholderEngineCore()
+    private lazy var runtime = GameRuntime(engine: engineCore)
+    private lazy var gameView = iOSGameView(runtime: runtime)
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
+    override func loadView() {
+        view = gameView
+    }
 
-        view.backgroundColor = .systemBackground
-        view.addSubview(helloLabel)
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        gameView.activateInputFocus()
+        runtime.start()
+    }
 
-        NSLayoutConstraint.activate([
-            helloLabel.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
-            helloLabel.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
-            helloLabel.leadingAnchor.constraint(greaterThanOrEqualTo: view.layoutMarginsGuide.leadingAnchor),
-            helloLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.layoutMarginsGuide.trailingAnchor),
-        ])
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        runtime.stop()
     }
 }
 #endif
