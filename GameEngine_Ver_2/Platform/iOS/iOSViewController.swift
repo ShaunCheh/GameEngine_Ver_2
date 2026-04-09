@@ -20,6 +20,7 @@ final class iOSViewController: UIViewController {
 
     override func loadView() {
         view = gameView
+        runtime.attachRenderSurfaceProvider(gameView)
     }
 
     override func viewDidLoad() {

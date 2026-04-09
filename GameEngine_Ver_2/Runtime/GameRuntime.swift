@@ -29,6 +29,9 @@ final class GameRuntime {
     private let frameDriver: any FrameDriver
     private let inputQueue: InputQueue
     private let inputSystem: InputSystem
+    private var renderSurfaceProvider: (any RenderSurfaceProviding)?
+    private var frameInputConsumers: [any RuntimeFrameInputConsumer] = []
+    private var frameRenderers: [any RuntimeFrameRenderer] = []
     private var runState: RunState = .stopped
     private var focusState: FocusState = .focused
     private var pauseReason: PauseReason?
@@ -69,6 +72,18 @@ final class GameRuntime {
             inputQueue: InputQueue(),
             inputSystem: InputSystem()
         )
+    }
+
+    func attachRenderSurfaceProvider(_ provider: any RenderSurfaceProviding) {
+        renderSurfaceProvider = provider
+    }
+
+    func addFrameInputConsumer(_ consumer: any RuntimeFrameInputConsumer) {
+        frameInputConsumers.append(consumer)
+    }
+
+    func addFrameRenderer(_ renderer: any RuntimeFrameRenderer) {
+        frameRenderers.append(renderer)
     }
 
     func start() {
@@ -165,8 +180,17 @@ final class GameRuntime {
 
         let pendingEvents = inputQueue.drainPendingEvents()
         let inputFrame = inputSystem.sampleFrame(consuming: pendingEvents)
+        let frameContext = RuntimeFrameContext(
+            frameIndex: frameIndex,
+            deltaTime: deltaTime,
+            input: inputFrame,
+            renderSurface: currentRenderSurfaceSnapshot()
+        )
+
         logFrame(deltaTime: deltaTime, pendingEventCount: pendingEvents.count, inputFrame: inputFrame)
+        dispatchFrameInputConsumers(frameContext)
         engine.update(deltaTime: deltaTime, input: inputFrame)
+        dispatchFrameRenderers(frameContext)
     }
 
     private var acceptsRawInput: Bool {
@@ -200,6 +224,22 @@ final class GameRuntime {
         return count
     }
 
+    private func currentRenderSurfaceSnapshot() -> RenderSurfaceSnapshot? {
+        renderSurfaceProvider?.currentRenderSurfaceSnapshot()
+    }
+
+    private func dispatchFrameInputConsumers(_ context: RuntimeFrameContext) {
+        for consumer in frameInputConsumers {
+            consumer.processFrameInput(context)
+        }
+    }
+
+    private func dispatchFrameRenderers(_ context: RuntimeFrameContext) {
+        for renderer in frameRenderers {
+            renderer.renderFrame(context)
+        }
+    }
+
     private func logLifecycle(
         event: String,
         clearedPendingEvents: Int = 0,
@@ -222,6 +262,10 @@ final class GameRuntime {
 
         if suppressedInputEvents > 0 {
             fields.append("suppressedInputs=\(suppressedInputEvents)")
+        }
+
+        if let renderSurfaceSummary = renderSurfaceSummary(currentRenderSurfaceSnapshot()) {
+            fields.append("surface={\(renderSurfaceSummary)}")
         }
 
         NSLog("[GameRuntime] %@", fields.joined(separator: " "))
@@ -333,5 +377,23 @@ final class GameRuntime {
 
     private func isZero(_ vector: CGVector) -> Bool {
         vector.dx == .zero && vector.dy == .zero
+    }
+
+    private func renderSurfaceSummary(_ snapshot: RenderSurfaceSnapshot?) -> String? {
+        guard let snapshot else {
+            return nil
+        }
+
+        let logicalSize = String(format: "(%.1f,%.1f)", snapshot.logicalSize.width, snapshot.logicalSize.height)
+        let pixelSize = String(format: "(%.1f,%.1f)", snapshot.pixelSize.width, snapshot.pixelSize.height)
+        let safeArea = String(
+            format: "(top=%.1f,left=%.1f,bottom=%.1f,right=%.1f)",
+            snapshot.safeAreaInsets.top,
+            snapshot.safeAreaInsets.left,
+            snapshot.safeAreaInsets.bottom,
+            snapshot.safeAreaInsets.right
+        )
+
+        return "logicalSize=\(logicalSize) pixelSize=\(pixelSize) scale=\(String(format: "%.2f", snapshot.scale)) safeArea=\(safeArea) visible=\(snapshot.isVisible)"
     }
 }

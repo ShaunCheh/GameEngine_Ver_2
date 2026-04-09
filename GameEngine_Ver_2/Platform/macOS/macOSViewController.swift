@@ -20,6 +20,7 @@ final class macOSViewController: NSViewController {
 
     override func loadView() {
         view = gameView
+        runtime.attachRenderSurfaceProvider(gameView)
         frameDriver.attach(to: gameView)
     }
 

@@ -8,7 +8,7 @@
 #if os(macOS)
 import AppKit
 
-final class macOSGameView: NSView {
+final class macOSGameView: NSView, RenderSurfaceProviding {
     weak var runtime: GameRuntime?
     private var mouseTrackingArea: NSTrackingArea?
 
@@ -70,6 +70,23 @@ final class macOSGameView: NSView {
     func handleFocusGained() {
         activateInputFocus()
         runtime?.onFocusGained()
+    }
+
+    func currentRenderSurfaceSnapshot() -> RenderSurfaceSnapshot {
+        let scale = max(window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1, 1)
+        let safeArea = safeAreaInsets
+
+        return RenderSurfaceSnapshot(
+            logicalSize: bounds.size,
+            scale: scale,
+            safeAreaInsets: RuntimeInsets(
+                top: safeArea.top,
+                left: safeArea.left,
+                bottom: safeArea.bottom,
+                right: safeArea.right
+            ),
+            isVisible: window != nil && !isHidden && bounds.width > 0 && bounds.height > 0
+        )
     }
 
     override func keyDown(with event: NSEvent) {
