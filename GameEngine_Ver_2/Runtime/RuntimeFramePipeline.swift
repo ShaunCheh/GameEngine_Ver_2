@@ -3,14 +3,17 @@ import Foundation
 struct RuntimeFrameContext {
     var frameIndex: UInt64
     var deltaTime: TimeInterval
-    var input: InputFrame
+    var rawInput: InputFrame
+    var gameplayInput: InputFrame
     var renderSurface: RenderSurfaceSnapshot?
+    var virtualControls: VirtualControlsState?
 }
 
 @MainActor
 protocol RuntimeFrameInputConsumer: AnyObject {
     // Runs after raw events are sampled into an InputFrame, before engine update.
-    func processFrameInput(_ context: RuntimeFrameContext)
+    // Consumers can rewrite gameplayInput and attach higher-level semantics.
+    func processFrameInput(_ context: inout RuntimeFrameContext)
 }
 
 @MainActor

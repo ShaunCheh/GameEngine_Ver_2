@@ -11,8 +11,11 @@ import UIKit
 final class iOSViewController: UIViewController {
     private let engineCore = PlaceholderEngineCore()
     private let frameDriver = iOSDisplayLinkFrameDriver()
+    private let virtualControlsSystem = VirtualControlsSystem()
     private lazy var runtime = GameRuntime(engine: engineCore, frameDriver: frameDriver)
     private lazy var gameView = iOSGameView(runtime: runtime)
+    private let virtualControlsOverlayView = VirtualControlsOverlayView()
+    private lazy var virtualControlsRenderer = VirtualControlsRenderer(overlayView: virtualControlsOverlayView)
 
     deinit {
         NotificationCenter.default.removeObserver(self)
@@ -21,6 +24,9 @@ final class iOSViewController: UIViewController {
     override func loadView() {
         view = gameView
         runtime.attachRenderSurfaceProvider(gameView)
+        runtime.addFrameInputConsumer(virtualControlsSystem)
+        runtime.addFrameRenderer(virtualControlsRenderer)
+        installVirtualControlsOverlay()
     }
 
     override func viewDidLoad() {
@@ -66,6 +72,17 @@ final class iOSViewController: UIViewController {
     private func applicationDidBecomeActive(_ notification: Notification) {
         guard isViewLoaded, view.window != nil else { return }
         gameView.handleFocusGained()
+    }
+
+    private func installVirtualControlsOverlay() {
+        virtualControlsOverlayView.translatesAutoresizingMaskIntoConstraints = false
+        gameView.addSubview(virtualControlsOverlayView)
+        NSLayoutConstraint.activate([
+            virtualControlsOverlayView.leadingAnchor.constraint(equalTo: gameView.leadingAnchor),
+            virtualControlsOverlayView.trailingAnchor.constraint(equalTo: gameView.trailingAnchor),
+            virtualControlsOverlayView.topAnchor.constraint(equalTo: gameView.topAnchor),
+            virtualControlsOverlayView.bottomAnchor.constraint(equalTo: gameView.bottomAnchor)
+        ])
     }
 }
 #endif

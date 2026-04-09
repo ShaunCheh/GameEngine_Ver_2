@@ -13,6 +13,11 @@ protocol EngineCore: AnyObject {
 }
 
 @MainActor
+protocol VirtualControlsAwareEngineCore: EngineCore {
+    func update(deltaTime: TimeInterval, input: InputFrame, virtualControls: VirtualControlsState)
+}
+
+@MainActor
 final class PlaceholderEngineCore: EngineCore {
     func update(deltaTime: TimeInterval, input: InputFrame) {
         // Stage 1 only establishes the runtime-to-engine boundary.

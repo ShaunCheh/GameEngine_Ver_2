@@ -179,17 +179,24 @@ final class GameRuntime {
         lastDeltaTime = deltaTime
 
         let pendingEvents = inputQueue.drainPendingEvents()
-        let inputFrame = inputSystem.sampleFrame(consuming: pendingEvents)
-        let frameContext = RuntimeFrameContext(
+        let rawInputFrame = inputSystem.sampleFrame(consuming: pendingEvents)
+        var frameContext = RuntimeFrameContext(
             frameIndex: frameIndex,
             deltaTime: deltaTime,
-            input: inputFrame,
-            renderSurface: currentRenderSurfaceSnapshot()
+            rawInput: rawInputFrame,
+            gameplayInput: rawInputFrame,
+            renderSurface: currentRenderSurfaceSnapshot(),
+            virtualControls: nil
         )
 
-        logFrame(deltaTime: deltaTime, pendingEventCount: pendingEvents.count, inputFrame: inputFrame)
-        dispatchFrameInputConsumers(frameContext)
-        engine.update(deltaTime: deltaTime, input: inputFrame)
+        dispatchFrameInputConsumers(&frameContext)
+        logFrame(
+            deltaTime: deltaTime,
+            pendingEventCount: pendingEvents.count,
+            inputFrame: frameContext.rawInput,
+            virtualControls: frameContext.virtualControls
+        )
+        updateEngine(with: frameContext)
         dispatchFrameRenderers(frameContext)
     }
 
@@ -228,9 +235,9 @@ final class GameRuntime {
         renderSurfaceProvider?.currentRenderSurfaceSnapshot()
     }
 
-    private func dispatchFrameInputConsumers(_ context: RuntimeFrameContext) {
+    private func dispatchFrameInputConsumers(_ context: inout RuntimeFrameContext) {
         for consumer in frameInputConsumers {
-            consumer.processFrameInput(context)
+            consumer.processFrameInput(&context)
         }
     }
 
@@ -238,6 +245,19 @@ final class GameRuntime {
         for renderer in frameRenderers {
             renderer.renderFrame(context)
         }
+    }
+
+    private func updateEngine(with context: RuntimeFrameContext) {
+        if let engine = engine as? any VirtualControlsAwareEngineCore {
+            engine.update(
+                deltaTime: context.deltaTime,
+                input: context.gameplayInput,
+                virtualControls: context.virtualControls ?? .disabled
+            )
+            return
+        }
+
+        engine.update(deltaTime: context.deltaTime, input: context.gameplayInput)
     }
 
     private func logLifecycle(
@@ -271,7 +291,12 @@ final class GameRuntime {
         NSLog("[GameRuntime] %@", fields.joined(separator: " "))
     }
 
-    private func logFrame(deltaTime: TimeInterval, pendingEventCount: Int, inputFrame: InputFrame) {
+    private func logFrame(
+        deltaTime: TimeInterval,
+        pendingEventCount: Int,
+        inputFrame: InputFrame,
+        virtualControls: VirtualControlsState?
+    ) {
         let hasInputChanges =
             pendingEventCount > 0
             || !inputFrame.pressedKeysThisFrame.isEmpty
@@ -281,6 +306,7 @@ final class GameRuntime {
             || !isZero(inputFrame.pointerDelta)
             || !isZero(inputFrame.scrollDelta)
             || !inputFrame.changedTouches.isEmpty
+            || hasVirtualControlsChanges(virtualControls)
 
         guard hasInputChanges || frameIndex <= 5 || frameIndex.isMultiple(of: 120) else { return }
 
@@ -297,6 +323,10 @@ final class GameRuntime {
 
         if hasInputChanges {
             fields.append("input={\(inputSummary(from: inputFrame))}")
+        }
+
+        if let virtualControlsSummary = virtualControlsSummary(virtualControls) {
+            fields.append("virtualControls={\(virtualControlsSummary)}")
         }
 
         NSLog("[GameRuntime] %@", fields.joined(separator: " "))
@@ -395,5 +425,42 @@ final class GameRuntime {
         )
 
         return "logicalSize=\(logicalSize) pixelSize=\(pixelSize) scale=\(String(format: "%.2f", snapshot.scale)) safeArea=\(safeArea) visible=\(snapshot.isVisible)"
+    }
+
+    private func hasVirtualControlsChanges(_ virtualControls: VirtualControlsState?) -> Bool {
+        guard let virtualControls, virtualControls.isEnabled else {
+            return false
+        }
+
+        if virtualControls.joystick.isActive {
+            return true
+        }
+
+        return virtualControls.buttons.values.contains(where: { button in
+            button.isPressed || button.pressedThisFrame || button.releasedThisFrame
+        })
+    }
+
+    private func virtualControlsSummary(_ virtualControls: VirtualControlsState?) -> String? {
+        guard let virtualControls, virtualControls.isEnabled else {
+            return nil
+        }
+
+        let joystick = virtualControls.joystick
+        let joystickSummary = String(
+            format: "joystick(active=%@ vector=(%.2f,%.2f) magnitude=%.2f)",
+            joystick.isActive.description,
+            joystick.normalizedVector.dx,
+            joystick.normalizedVector.dy,
+            joystick.magnitude
+        )
+        let buttonSummary = VirtualControlButtonKind.allCases.map { kind in
+            let state = virtualControls.buttonState(for: kind)
+            return "\(kind.rawValue)(down=\(state.isPressed) pressed=\(state.pressedThisFrame) released=\(state.releasedThisFrame))"
+        }
+        .joined(separator: ",")
+        let consumedTouchIDs = virtualControls.consumedTouchIds.sorted().map(String.init).joined(separator: ",")
+
+        return "\(joystickSummary) buttons=[\(buttonSummary)] consumedTouchIds=[\(consumedTouchIDs)]"
     }
 }
