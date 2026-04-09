@@ -10,6 +10,7 @@ import AppKit
 
 final class macOSGameView: NSView {
     weak var runtime: GameRuntime?
+    private var mouseTrackingArea: NSTrackingArea?
 
     init(runtime: GameRuntime) {
         self.runtime = runtime
@@ -28,13 +29,179 @@ final class macOSGameView: NSView {
         true
     }
 
+    override var isFlipped: Bool {
+        true
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        window?.acceptsMouseMovedEvents = true
         activateInputFocus()
     }
 
+    override func updateTrackingAreas() {
+        if let mouseTrackingArea {
+            removeTrackingArea(mouseTrackingArea)
+        }
+
+        let trackingArea = NSTrackingArea(
+            rect: .zero,
+            options: [.inVisibleRect, .activeInKeyWindow, .mouseMoved, .enabledDuringMouseDrag],
+            owner: self,
+            userInfo: nil
+        )
+
+        addTrackingArea(trackingArea)
+        mouseTrackingArea = trackingArea
+
+        super.updateTrackingAreas()
+    }
+
     func activateInputFocus() {
+        window?.acceptsMouseMovedEvents = true
         window?.makeFirstResponder(self)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        forwardKeyEvent(event, isDown: true)
+    }
+
+    override func keyUp(with event: NSEvent) {
+        forwardKeyEvent(event, isDown: false)
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        guard let runtime, let isDown = modifierKeyState(for: event) else {
+            return
+        }
+
+        let keyCode = KeyCode(event.keyCode)
+        if isDown {
+            runtime.onRawInput(.keyDown(keyCode))
+        } else {
+            runtime.onRawInput(.keyUp(keyCode))
+        }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        forwardPointerEvent(event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        forwardPointerEvent(event)
+    }
+
+    override func rightMouseDragged(with event: NSEvent) {
+        forwardPointerEvent(event)
+    }
+
+    override func otherMouseDragged(with event: NSEvent) {
+        forwardPointerEvent(event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        forwardMouseButtonEvent(event, isDown: true)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        forwardMouseButtonEvent(event, isDown: false)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        forwardMouseButtonEvent(event, isDown: true)
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        forwardMouseButtonEvent(event, isDown: false)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        forwardMouseButtonEvent(event, isDown: true)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        forwardMouseButtonEvent(event, isDown: false)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard let runtime else { return }
+
+        let delta = CGVector(
+            dx: -event.scrollingDeltaX,
+            dy: -event.scrollingDeltaY
+        )
+        runtime.onRawInput(.scroll(delta: delta))
+    }
+
+    private func forwardKeyEvent(_ event: NSEvent, isDown: Bool) {
+        guard let runtime else { return }
+
+        let keyCode = KeyCode(event.keyCode)
+        if isDown {
+            runtime.onRawInput(.keyDown(keyCode))
+        } else {
+            runtime.onRawInput(.keyUp(keyCode))
+        }
+    }
+
+    private func forwardPointerEvent(_ event: NSEvent) {
+        guard let runtime else { return }
+
+        let position = pointerPosition(for: event)
+        let delta = CGVector(dx: event.deltaX, dy: -event.deltaY)
+        runtime.onRawInput(.mouseMove(position: position, delta: delta))
+    }
+
+    private func forwardMouseButtonEvent(_ event: NSEvent, isDown: Bool) {
+        guard let runtime else { return }
+
+        let position = pointerPosition(for: event)
+        let button = mouseButton(for: Int(event.buttonNumber))
+
+        if isDown {
+            runtime.onRawInput(.mouseButtonDown(button: button, position: position))
+        } else {
+            runtime.onRawInput(.mouseButtonUp(button: button, position: position))
+        }
+    }
+
+    private func pointerPosition(for event: NSEvent) -> CGPoint {
+        let location = convert(event.locationInWindow, from: nil)
+        return CGPoint(x: location.x, y: location.y)
+    }
+
+    private func mouseButton(for buttonNumber: Int) -> MouseButton {
+        switch buttonNumber {
+        case 0:
+            return .left
+        case 1:
+            return .right
+        case 2:
+            return .middle
+        default:
+            return .other(buttonNumber)
+        }
+    }
+
+    private func modifierKeyState(for event: NSEvent) -> Bool? {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+
+        switch event.keyCode {
+        case 54, 55:
+            return flags.contains(.command)
+        case 56, 60:
+            return flags.contains(.shift)
+        case 58, 61:
+            return flags.contains(.option)
+        case 59, 62:
+            return flags.contains(.control)
+        case 57:
+            return flags.contains(.capsLock)
+        case 63:
+            return flags.contains(.function)
+        default:
+            return nil
+        }
     }
 }
 #endif

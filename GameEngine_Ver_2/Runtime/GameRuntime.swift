@@ -130,8 +130,13 @@ final class GameRuntime {
 
     private func logFrame(deltaTime: TimeInterval, pendingEventCount: Int, inputFrame: InputFrame) {
         let hasInputChanges =
-            !inputFrame.pressedKeysThisFrame.isEmpty
+            pendingEventCount > 0
+            || !inputFrame.pressedKeysThisFrame.isEmpty
             || !inputFrame.releasedKeysThisFrame.isEmpty
+            || !inputFrame.pressedMouseButtonsThisFrame.isEmpty
+            || !inputFrame.releasedMouseButtonsThisFrame.isEmpty
+            || !isZero(inputFrame.pointerDelta)
+            || !isZero(inputFrame.scrollDelta)
             || !inputFrame.changedTouches.isEmpty
 
         guard hasInputChanges || frameIndex <= 5 || frameIndex.isMultiple(of: 120) else { return }
@@ -155,13 +160,19 @@ final class GameRuntime {
         let keysDown = formatKeyCodes(inputFrame.pressedKeys)
         let keysPressed = formatKeyCodes(inputFrame.pressedKeysThisFrame)
         let keysReleased = formatKeyCodes(inputFrame.releasedKeysThisFrame)
+        let mouseButtonsDown = formatMouseButtons(inputFrame.pressedMouseButtons)
+        let mouseButtonsPressed = formatMouseButtons(inputFrame.pressedMouseButtonsThisFrame)
+        let mouseButtonsReleased = formatMouseButtons(inputFrame.releasedMouseButtonsThisFrame)
+        let pointerPosition = formatPoint(inputFrame.pointerPosition)
+        let pointerDelta = formatVector(inputFrame.pointerDelta)
+        let scrollDelta = formatVector(inputFrame.scrollDelta)
         let touchesBegan = formatTouches(inputFrame.touchesBeganThisFrame)
         let touchesMoved = formatTouches(inputFrame.touchesMovedThisFrame)
         let touchesEnded = formatTouches(inputFrame.touchesEndedThisFrame)
         let touchesCancelled = formatTouches(inputFrame.touchesCancelledThisFrame)
 
         return """
-        keysDown=\(keysDown) keysPressed=\(keysPressed) keysReleased=\(keysReleased) activeTouches=\(inputFrame.activeTouches.count) touchesBegan=\(touchesBegan) touchesMoved=\(touchesMoved) touchesEnded=\(touchesEnded) touchesCancelled=\(touchesCancelled)
+        keysDown=\(keysDown) keysPressed=\(keysPressed) keysReleased=\(keysReleased) mouseDown=\(mouseButtonsDown) mousePressed=\(mouseButtonsPressed) mouseReleased=\(mouseButtonsReleased) pointer=\(pointerPosition) pointerDelta=\(pointerDelta) scrollDelta=\(scrollDelta) activeTouches=\(inputFrame.activeTouches.count) touchesBegan=\(touchesBegan) touchesMoved=\(touchesMoved) touchesEnded=\(touchesEnded) touchesCancelled=\(touchesCancelled)
         """
     }
 
@@ -182,5 +193,43 @@ final class GameRuntime {
         }
 
         return "[\(entries.joined(separator: ", "))]"
+    }
+
+    private func formatMouseButtons(_ buttons: Set<MouseButton>) -> String {
+        guard !buttons.isEmpty else {
+            return "[]"
+        }
+
+        let entries = buttons.map { button in
+            switch button {
+            case .left:
+                return "L"
+            case .right:
+                return "R"
+            case .middle:
+                return "M"
+            case let .other(value):
+                return "O\(value)"
+            }
+        }
+        .sorted()
+
+        return "[\(entries.joined(separator: ","))]"
+    }
+
+    private func formatPoint(_ point: CGPoint?) -> String {
+        guard let point else {
+            return "nil"
+        }
+
+        return String(format: "(%.1f,%.1f)", point.x, point.y)
+    }
+
+    private func formatVector(_ vector: CGVector) -> String {
+        String(format: "(%.1f,%.1f)", vector.dx, vector.dy)
+    }
+
+    private func isZero(_ vector: CGVector) -> Bool {
+        vector.dx == .zero && vector.dy == .zero
     }
 }
