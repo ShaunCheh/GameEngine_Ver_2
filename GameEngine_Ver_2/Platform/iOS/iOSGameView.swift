@@ -6,23 +6,25 @@
 //
 
 #if os(iOS)
+import MetalKit
 import UIKit
 
-final class iOSGameView: UIView, RenderSurfaceProviding {
+final class iOSGameView: MTKView, RenderSurfaceProviding {
     weak var runtime: GameRuntime?
     private var touchIdentifiers: [ObjectIdentifier: Int] = [:]
     private var nextTouchIdentifier = 1
 
     init(runtime: GameRuntime) {
         self.runtime = runtime
-        super.init(frame: .zero)
+        super.init(frame: .zero, device: MTLCreateSystemDefaultDevice())
 
+        configureMetalSurface()
         backgroundColor = .systemBackground
         isMultipleTouchEnabled = true
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
+    required init(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -33,6 +35,18 @@ final class iOSGameView: UIView, RenderSurfaceProviding {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         activateInputFocus()
+    }
+
+    private func configureMetalSurface() {
+        if device == nil {
+            assertionFailure("iOSGameView requires a Metal device to host an MTKView surface")
+        }
+
+        framebufferOnly = true
+        autoResizeDrawable = true
+        enableSetNeedsDisplay = false
+        isPaused = true
+        colorPixelFormat = .bgra8Unorm_srgb
     }
 
     func activateInputFocus() {

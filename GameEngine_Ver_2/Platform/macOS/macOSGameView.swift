@@ -7,21 +7,21 @@
 
 #if os(macOS)
 import AppKit
+import MetalKit
 
-final class macOSGameView: NSView, RenderSurfaceProviding {
+final class macOSGameView: MTKView, RenderSurfaceProviding {
     weak var runtime: GameRuntime?
     private var mouseTrackingArea: NSTrackingArea?
 
     init(runtime: GameRuntime) {
         self.runtime = runtime
-        super.init(frame: .zero)
+        super.init(frame: .zero, device: MTLCreateSystemDefaultDevice())
 
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        configureMetalSurface()
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
+    required init(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -37,6 +37,24 @@ final class macOSGameView: NSView, RenderSurfaceProviding {
         super.viewDidMoveToWindow()
         window?.acceptsMouseMovedEvents = true
         activateInputFocus()
+    }
+
+    private func configureMetalSurface() {
+        if device == nil {
+            assertionFailure("macOSGameView requires a Metal device to host an MTKView surface")
+        }
+
+        framebufferOnly = true
+        autoResizeDrawable = true
+        enableSetNeedsDisplay = false
+        isPaused = true
+        colorPixelFormat = .bgra8Unorm_srgb
+        clearColor = MTLClearColor(
+            red: 0.11,
+            green: 0.11,
+            blue: 0.12,
+            alpha: 1
+        )
     }
 
     override func updateTrackingAreas() {
