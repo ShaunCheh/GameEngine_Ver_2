@@ -13,7 +13,10 @@ final class macOSViewController: NSViewController {
     private let frameDriver = macOSDisplayLinkFrameDriver()
     private lazy var runtime = GameRuntime(engine: engineCore, frameDriver: frameDriver)
     private lazy var gameView = macOSGameView(runtime: runtime)
-    private lazy var metalRenderer = MetalRenderer(renderTargetProvider: gameView)
+    private lazy var metalRenderer = MetalRenderer(
+        deviceProvider: gameView,
+        drawScheduler: gameView
+    )
 
     deinit {
         NotificationCenter.default.removeObserver(self)
@@ -23,6 +26,7 @@ final class macOSViewController: NSViewController {
         view = gameView
         runtime.attachRenderSurfaceProvider(gameView)
         if let metalRenderer {
+            gameView.metalFrameDrawer = metalRenderer
             runtime.addFrameRenderer(metalRenderer)
         }
         frameDriver.attach(to: gameView)

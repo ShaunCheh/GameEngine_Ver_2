@@ -3,36 +3,68 @@ import Foundation
 import Metal
 
 @MainActor
-final class MetalRenderer: RuntimeFrameRenderer {
-    private weak var renderTargetProvider: (any MetalRenderTargetProviding)?
+final class MetalRenderer: RuntimeFrameRenderer, MetalFrameDrawing {
+    private struct PendingMetalFrame {
+        var frameIndex: UInt64
+        var presentation: PresentationState
+        var viewportLayout: ViewportLayout
+        var renderFrameSnapshot: RenderFrameSnapshot?
+    }
+
+    private weak var drawScheduler: (any MetalDrawScheduling)?
     private let metalContext: MetalContext
     private let trianglePipeline: TrianglePipeline
+    private var pendingFrame: PendingMetalFrame?
 
-    init?(renderTargetProvider: any MetalRenderTargetProviding) {
-        guard let metalContext = MetalContext(device: renderTargetProvider.metalDevice),
+    init?(
+        deviceProvider: any MetalDeviceProviding,
+        drawScheduler: any MetalDrawScheduling
+    ) {
+        guard let metalContext = MetalContext(device: deviceProvider.metalDevice),
               let trianglePipeline = TrianglePipeline(device: metalContext.device) else {
             return nil
         }
 
-        self.renderTargetProvider = renderTargetProvider
+        self.drawScheduler = drawScheduler
         self.metalContext = metalContext
         self.trianglePipeline = trianglePipeline
     }
 
+    /// Caches the latest frame snapshot and asks the host view to schedule a draw.
+    /// This method intentionally does not touch drawables or present anything,
+    /// so runtime code cannot bypass the host-controlled `MTKView` lifecycle.
     func renderFrame(_ context: RuntimeFrameContext) {
-        guard let renderTargetProvider,
-              let presentation = context.presentation,
+        guard let presentation = context.presentation,
               presentation.isVisible,
               let viewportLayout = context.viewportLayout,
-              !viewportLayout.viewports.isEmpty,
-              let renderTarget = renderTargetProvider.currentMetalRenderTarget(),
+              !viewportLayout.viewports.isEmpty else {
+            pendingFrame = nil
+            return
+        }
+
+        pendingFrame = PendingMetalFrame(
+            frameIndex: context.frameIndex,
+            presentation: presentation,
+            viewportLayout: viewportLayout,
+            renderFrameSnapshot: context.renderFrameSnapshot
+        )
+
+        drawScheduler?.requestDraw()
+    }
+
+    /// Encodes and presents exactly one host-provided drawable.
+    /// The caller must pass a fresh `MetalRenderTarget` that belongs to the
+    /// current host-managed draw pass; this method must never fetch its own
+    /// drawable or reuse a previously presented one.
+    func drawPendingFrame(to renderTarget: MetalRenderTarget) {
+        guard let pendingFrame,
               let commandBuffer = metalContext.commandQueue.makeCommandBuffer() else {
             return
         }
 
-        let clearColor = context.renderFrameSnapshot?.clearColor ?? .black
-        let triangle = context.renderFrameSnapshot?.triangle
-        let drawablePixelSize = presentation.resolvedDrawablePixelSize
+        let clearColor = pendingFrame.renderFrameSnapshot?.clearColor ?? .black
+        let triangle = pendingFrame.renderFrameSnapshot?.triangle
+        let drawablePixelSize = pendingFrame.presentation.resolvedDrawablePixelSize
         let renderPassDescriptor = renderTarget.renderPassDescriptor
         guard let colorAttachment = renderPassDescriptor.colorAttachments[0] else {
             return
@@ -51,8 +83,8 @@ final class MetalRenderer: RuntimeFrameRenderer {
             return
         }
 
-        encoder.label = "MetalRenderer.MainPass"
-        for viewport in viewportLayout.viewports {
+        encoder.label = "MetalRenderer.MainPass.\(pendingFrame.frameIndex)"
+        for viewport in pendingFrame.viewportLayout.viewports {
             guard let clippedViewportRect = clippedViewportRect(
                 rectPxTopLeft: viewport.rectPxTopLeft,
                 drawablePixelSize: drawablePixelSize
@@ -78,7 +110,7 @@ final class MetalRenderer: RuntimeFrameRenderer {
         }
         encoder.endEncoding()
 
-        commandBuffer.label = "MetalRenderer.CommandBuffer"
+        commandBuffer.label = "MetalRenderer.CommandBuffer.\(pendingFrame.frameIndex)"
         commandBuffer.present(renderTarget.drawable)
         commandBuffer.commit()
     }

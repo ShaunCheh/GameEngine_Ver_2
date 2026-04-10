@@ -10,8 +10,9 @@ import AppKit
 import MetalKit
 import QuartzCore
 
-final class macOSGameView: MTKView, RenderSurfaceProviding, MetalRenderTargetProviding {
+final class macOSGameView: MTKView, RenderSurfaceProviding, MetalDeviceProviding, MetalDrawScheduling {
     weak var runtime: GameRuntime?
+    weak var metalFrameDrawer: (any MetalFrameDrawing)?
     private var mouseTrackingArea: NSTrackingArea?
 
     init(runtime: GameRuntime) {
@@ -126,7 +127,25 @@ final class macOSGameView: MTKView, RenderSurfaceProviding, MetalRenderTargetPro
         device
     }
 
-    func currentMetalRenderTarget() -> MetalRenderTarget? {
+    /// Requests one host-owned draw attempt for the latest cached frame.
+    /// This is intentionally only a scheduling entry point; callers must not
+    /// assume a drawable exists yet or bypass the host with their own lookup.
+    func requestDraw() {
+        guard window != nil,
+              !isHidden,
+              bounds.width > 0,
+              bounds.height > 0,
+              let renderTarget = makeCurrentRenderTarget() else {
+            return
+        }
+
+        metalFrameDrawer?.drawPendingFrame(to: renderTarget)
+    }
+
+    /// Returns a render target owned by the current host draw request.
+    /// Keep this helper private so runtime code cannot fetch drawables directly,
+    /// cache them across frames, or touch them again after `present`.
+    private func makeCurrentRenderTarget() -> MetalRenderTarget? {
         guard let currentDrawable, let currentRenderPassDescriptor else {
             return nil
         }

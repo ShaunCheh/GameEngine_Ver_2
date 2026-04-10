@@ -21,6 +21,9 @@ protocol RuntimeFrameInputConsumer: AnyObject {
 
 @MainActor
 protocol RuntimeFrameRenderer: AnyObject {
-    // Runs after engine update, so future renderers can consume the latest frame state.
+    // Runs after engine update so renderers can consume the latest frame state.
+    // Surface-backed renderers should treat this as a snapshot submission point,
+    // not as permission to fetch drawables or present directly. Host views own
+    // drawable lifetime and must start the real onscreen draw pass themselves.
     func renderFrame(_ context: RuntimeFrameContext)
 }

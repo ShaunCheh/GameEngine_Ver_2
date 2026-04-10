@@ -3,16 +3,13 @@ import Metal
 import MetalKit
 import QuartzCore
 
+/// Wraps a host-owned render target that is valid for one onscreen submission.
+/// Callers must not cache the drawable across frames or try to present it more
+/// than once.
 struct MetalRenderTarget {
     var renderPassDescriptor: MTLRenderPassDescriptor
     var drawable: CAMetalDrawable
     var colorPixelFormat: MTLPixelFormat
-}
-
-@MainActor
-protocol MetalRenderTargetProviding: AnyObject {
-    var metalDevice: MTLDevice? { get }
-    func currentMetalRenderTarget() -> MetalRenderTarget?
 }
 
 @MainActor
