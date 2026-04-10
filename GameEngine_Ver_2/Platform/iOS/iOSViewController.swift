@@ -14,6 +14,7 @@ final class iOSViewController: UIViewController {
     private let virtualControlsSystem = VirtualControlsSystem()
     private lazy var runtime = GameRuntime(engine: engineCore, frameDriver: frameDriver)
     private lazy var gameView = iOSGameView(runtime: runtime)
+    private lazy var metalRenderer = MetalRenderer(renderTargetProvider: gameView)
     private let virtualControlsOverlayView = VirtualControlsOverlayView()
     private lazy var virtualControlsRenderer = VirtualControlsRenderer(overlayView: virtualControlsOverlayView)
 
@@ -25,6 +26,9 @@ final class iOSViewController: UIViewController {
         view = gameView
         runtime.attachRenderSurfaceProvider(gameView)
         runtime.addFrameInputConsumer(virtualControlsSystem)
+        if let metalRenderer {
+            runtime.addFrameRenderer(metalRenderer)
+        }
         runtime.addFrameRenderer(virtualControlsRenderer)
         installVirtualControlsOverlay()
     }

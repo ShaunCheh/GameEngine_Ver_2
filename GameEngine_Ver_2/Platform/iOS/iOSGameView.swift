@@ -7,9 +7,10 @@
 
 #if os(iOS)
 import MetalKit
+import QuartzCore
 import UIKit
 
-final class iOSGameView: MTKView, RenderSurfaceProviding {
+final class iOSGameView: MTKView, RenderSurfaceProviding, MetalRenderTargetProviding {
     weak var runtime: GameRuntime?
     private var touchIdentifiers: [ObjectIdentifier: Int] = [:]
     private var nextTouchIdentifier = 1
@@ -93,6 +94,22 @@ final class iOSGameView: MTKView, RenderSurfaceProviding {
         }
 
         return drawableSize
+    }
+
+    var metalDevice: MTLDevice? {
+        device
+    }
+
+    func currentMetalRenderTarget() -> MetalRenderTarget? {
+        guard let currentDrawable, let currentRenderPassDescriptor else {
+            return nil
+        }
+
+        return MetalRenderTarget(
+            renderPassDescriptor: currentRenderPassDescriptor,
+            drawable: currentDrawable,
+            colorPixelFormat: colorPixelFormat
+        )
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

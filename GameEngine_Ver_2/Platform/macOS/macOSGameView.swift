@@ -8,8 +8,9 @@
 #if os(macOS)
 import AppKit
 import MetalKit
+import QuartzCore
 
-final class macOSGameView: MTKView, RenderSurfaceProviding {
+final class macOSGameView: MTKView, RenderSurfaceProviding, MetalRenderTargetProviding {
     weak var runtime: GameRuntime?
     private var mouseTrackingArea: NSTrackingArea?
 
@@ -119,6 +120,22 @@ final class macOSGameView: MTKView, RenderSurfaceProviding {
         }
 
         return drawableSize
+    }
+
+    var metalDevice: MTLDevice? {
+        device
+    }
+
+    func currentMetalRenderTarget() -> MetalRenderTarget? {
+        guard let currentDrawable, let currentRenderPassDescriptor else {
+            return nil
+        }
+
+        return MetalRenderTarget(
+            renderPassDescriptor: currentRenderPassDescriptor,
+            drawable: currentDrawable,
+            colorPixelFormat: colorPixelFormat
+        )
     }
 
     override func keyDown(with event: NSEvent) {

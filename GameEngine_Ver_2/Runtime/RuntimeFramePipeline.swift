@@ -24,12 +24,3 @@ protocol RuntimeFrameRenderer: AnyObject {
     // Runs after engine update, so future renderers can consume the latest frame state.
     func renderFrame(_ context: RuntimeFrameContext)
 }
-
-@MainActor
-final class MetalRenderer: RuntimeFrameRenderer {
-    func renderFrame(_ context: RuntimeFrameContext) {
-        let _ = context.presentation
-        let _ = context.viewportLayout
-        let _ = context.renderFrameSnapshot
-    }
-}
