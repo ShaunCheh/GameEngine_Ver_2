@@ -10,7 +10,7 @@ import MetalKit
 import QuartzCore
 import UIKit
 
-final class iOSGameView: MTKView, RenderSurfaceProviding, MetalDeviceProviding, MetalDrawScheduling {
+final class iOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, MetalDeviceProviding, MetalDrawScheduling {
     weak var runtime: GameRuntime?
     weak var metalFrameDrawer: (any MetalFrameDrawing)?
     private var touchIdentifiers: [ObjectIdentifier: Int] = [:]
@@ -44,9 +44,10 @@ final class iOSGameView: MTKView, RenderSurfaceProviding, MetalDeviceProviding, 
             assertionFailure("iOSGameView requires a Metal device to host an MTKView surface")
         }
 
+        delegate = self
         framebufferOnly = true
         autoResizeDrawable = true
-        enableSetNeedsDisplay = false
+        enableSetNeedsDisplay = true
         isPaused = true
         colorPixelFormat = .bgra8Unorm_srgb
     }
@@ -109,19 +110,40 @@ final class iOSGameView: MTKView, RenderSurfaceProviding, MetalDeviceProviding, 
               !isHidden,
               alpha > 0,
               bounds.width > 0,
+              bounds.height > 0 else {
+            return
+        }
+
+        setNeedsDisplay()
+    }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+        // Runtime samples the latest surface metrics on the next frame tick.
+    }
+
+    /// This is the only legal onscreen drawable consumption entry point.
+    /// Drawables and render pass descriptors must be acquired here so the host
+    /// view, not runtime code, owns `MTKView`'s presentation lifecycle.
+    func draw(in view: MTKView) {
+        guard view === self,
+              window != nil,
+              !isHidden,
+              alpha > 0,
+              bounds.width > 0,
               bounds.height > 0,
-              let renderTarget = makeCurrentRenderTarget() else {
+              let renderTarget = makeCurrentRenderTarget(for: view) else {
             return
         }
 
         metalFrameDrawer?.drawPendingFrame(to: renderTarget)
     }
 
-    /// Returns a render target owned by the current host draw request.
-    /// Keep this helper private so runtime code cannot fetch drawables directly,
-    /// cache them across frames, or touch them again after `present`.
-    private func makeCurrentRenderTarget() -> MetalRenderTarget? {
-        guard let currentDrawable, let currentRenderPassDescriptor else {
+    /// Returns a render target owned by the current `draw(in:)` pass.
+    /// Keep this helper private and call it only from `draw(in:)` so no other
+    /// code can cache drawables across frames or touch them again after `present`.
+    private func makeCurrentRenderTarget(for view: MTKView) -> MetalRenderTarget? {
+        guard let currentDrawable = view.currentDrawable,
+              let currentRenderPassDescriptor = view.currentRenderPassDescriptor else {
             return nil
         }
 
