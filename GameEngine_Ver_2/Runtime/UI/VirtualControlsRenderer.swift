@@ -49,8 +49,10 @@ final class VirtualControlsOverlayView: UIView {
             height: layout.joystickBaseRadius * 2
         )
 
-        let baseFillColor = UIColor.white.withAlphaComponent(0.10)
-        let baseStrokeColor = UIColor.white.withAlphaComponent(0.28)
+        let inactiveFillColor = UIColor(white: 0.35, alpha: 0.18)
+        let inactiveStrokeColor = UIColor(white: 0.28, alpha: 0.42)
+        let baseFillColor = inactiveFillColor
+        let baseStrokeColor = inactiveStrokeColor
         let basePath = UIBezierPath(ovalIn: baseRect)
         baseFillColor.setFill()
         basePath.fill()
@@ -68,10 +70,10 @@ final class VirtualControlsOverlayView: UIView {
 
         let knobFillColor = state.joystick.isActive
             ? UIColor.systemCyan.withAlphaComponent(0.35)
-            : UIColor.white.withAlphaComponent(0.16)
+            : UIColor(white: 0.32, alpha: 0.26)
         let knobStrokeColor = state.joystick.isActive
             ? UIColor.systemCyan.withAlphaComponent(0.78)
-            : UIColor.white.withAlphaComponent(0.30)
+            : UIColor(white: 0.26, alpha: 0.48)
         let knobPath = UIBezierPath(ovalIn: knobRect)
         knobFillColor.setFill()
         knobPath.fill()
@@ -92,10 +94,10 @@ final class VirtualControlsOverlayView: UIView {
             let path = UIBezierPath(ovalIn: rect)
             let fillColor = buttonState.isPressed
                 ? UIColor.systemOrange.withAlphaComponent(0.42)
-                : UIColor.white.withAlphaComponent(0.12)
+                : UIColor(white: 0.35, alpha: 0.18)
             let strokeColor = buttonState.isPressed
                 ? UIColor.systemOrange.withAlphaComponent(0.88)
-                : UIColor.white.withAlphaComponent(0.32)
+                : UIColor(white: 0.28, alpha: 0.46)
 
             fillColor.setFill()
             path.fill()
@@ -106,7 +108,9 @@ final class VirtualControlsOverlayView: UIView {
             let label = buttonLayout.kind.displayLabel as NSString
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: buttonLayout.radius * 0.62, weight: .semibold),
-                .foregroundColor: UIColor.white.withAlphaComponent(buttonState.isPressed ? 0.96 : 0.82)
+                .foregroundColor: buttonState.isPressed
+                    ? UIColor.white.withAlphaComponent(0.96)
+                    : UIColor(white: 0.25, alpha: 0.82)
             ]
             let labelSize = label.size(withAttributes: attributes)
             let labelRect = CGRect(
