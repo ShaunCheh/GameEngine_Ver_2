@@ -9,6 +9,7 @@
 import UIKit
 
 final class iOSViewController: UIViewController {
+    private let virtualControlsRenderMode: iOSVirtualControlsRenderMode
     private let engineCore = TriangleDemoEngine()
     private let frameDriver = iOSDisplayLinkFrameDriver()
     private let virtualControlsSystem = VirtualControlsSystem()
@@ -18,8 +19,30 @@ final class iOSViewController: UIViewController {
         deviceProvider: gameView,
         drawScheduler: gameView
     )
-    private let virtualControlsOverlayView = UIViewVirtualControlsOverlayView()
-    private lazy var virtualControlsRenderer = UIViewVirtualControlsRenderer(overlayView: virtualControlsOverlayView)
+    private lazy var virtualControlsOverlayView: UIViewVirtualControlsOverlayView? = {
+        guard virtualControlsRenderMode == .uiView else {
+            return nil
+        }
+
+        return UIViewVirtualControlsOverlayView()
+    }()
+    private lazy var virtualControlsRenderer: UIViewVirtualControlsRenderer? = {
+        guard let virtualControlsOverlayView else {
+            return nil
+        }
+
+        return UIViewVirtualControlsRenderer(overlayView: virtualControlsOverlayView)
+    }()
+
+    init(virtualControlsRenderMode: iOSVirtualControlsRenderMode = .metal) {
+        self.virtualControlsRenderMode = virtualControlsRenderMode
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 
     deinit {
         NotificationCenter.default.removeObserver(self)
@@ -31,11 +54,14 @@ final class iOSViewController: UIViewController {
         runtime.attachRenderSurfaceProvider(gameView)
         runtime.addFrameInputConsumer(virtualControlsSystem)
         if let metalRenderer {
+            metalRenderer.setVirtualControlsOverlayEnabled(virtualControlsRenderMode == .metal)
             gameView.metalFrameDrawer = metalRenderer
             runtime.addFrameRenderer(metalRenderer)
         }
-        runtime.addFrameRenderer(virtualControlsRenderer)
-        installVirtualControlsOverlay()
+        if let virtualControlsRenderer {
+            runtime.addFrameRenderer(virtualControlsRenderer)
+        }
+        installVirtualControlsOverlayIfNeeded()
     }
 
     override func viewDidLoad() {
@@ -84,7 +110,11 @@ final class iOSViewController: UIViewController {
         gameView.handleFocusGained()
     }
 
-    private func installVirtualControlsOverlay() {
+    private func installVirtualControlsOverlayIfNeeded() {
+        guard let virtualControlsOverlayView else {
+            return
+        }
+
         virtualControlsOverlayView.translatesAutoresizingMaskIntoConstraints = false
         gameView.addSubview(virtualControlsOverlayView)
         NSLayoutConstraint.activate([

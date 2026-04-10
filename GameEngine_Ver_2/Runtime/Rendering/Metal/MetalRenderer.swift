@@ -68,6 +68,10 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
         pendingFrame = nil
     }
 
+    func setVirtualControlsOverlayEnabled(_ isEnabled: Bool) {
+        virtualControlsMetalPipeline.setEnabled(isEnabled)
+    }
+
     /// Encodes and presents exactly one host-provided drawable.
     /// The caller must pass a fresh `MetalRenderTarget` that belongs to the
     /// current host-managed draw pass; this method must never fetch its own
