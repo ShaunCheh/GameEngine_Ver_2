@@ -18,8 +18,8 @@ final class iOSViewController: UIViewController {
         deviceProvider: gameView,
         drawScheduler: gameView
     )
-    private let virtualControlsOverlayView = VirtualControlsOverlayView()
-    private lazy var virtualControlsRenderer = VirtualControlsRenderer(overlayView: virtualControlsOverlayView)
+    private let virtualControlsOverlayView = UIViewVirtualControlsOverlayView()
+    private lazy var virtualControlsRenderer = UIViewVirtualControlsRenderer(overlayView: virtualControlsOverlayView)
 
     deinit {
         NotificationCenter.default.removeObserver(self)
