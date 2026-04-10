@@ -1,5 +1,22 @@
 #if os(iOS)
-// Stage 0 fixes the final iOS-facing type name without moving the
-// existing implementation body yet. Stage 1 will move it here.
-typealias UIViewVirtualControlsRenderer = VirtualControlsRenderer
+@MainActor
+final class UIViewVirtualControlsRenderer: RuntimeFrameRenderer {
+    private weak var overlayView: UIViewVirtualControlsOverlayView?
+
+    init(overlayView: UIViewVirtualControlsOverlayView) {
+        self.overlayView = overlayView
+    }
+
+    func renderFrame(_ context: RuntimeFrameContext) {
+        guard let overlayView else {
+            return
+        }
+
+        if context.presentation?.isVisible == true {
+            overlayView.state = context.virtualControls ?? .disabled
+        } else {
+            overlayView.state = .disabled
+        }
+    }
+}
 #endif
