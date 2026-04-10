@@ -24,9 +24,28 @@ struct RenderTriangleVertex: Equatable {
     var y: Float
 }
 
+struct RenderTriangleColor: Equatable {
+    var red: Float
+    var green: Float
+    var blue: Float
+    var alpha: Float
+
+    static let accent = RenderTriangleColor(
+        red: 0.98,
+        green: 0.84,
+        blue: 0.28,
+        alpha: 1
+    )
+
+    var simdValue: SIMD4<Float> {
+        SIMD4(red, green, blue, alpha)
+    }
+}
+
 struct RenderTrianglePrimitive: Equatable {
     var vertices: [RenderTriangleVertex]
     var transform: RenderTransform2D = .identity
+    var color: RenderTriangleColor = .accent
 
     static let unitTriangle = RenderTrianglePrimitive(
         vertices: [

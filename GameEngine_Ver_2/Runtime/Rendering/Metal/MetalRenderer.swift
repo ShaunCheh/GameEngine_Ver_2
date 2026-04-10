@@ -6,14 +6,17 @@ import Metal
 final class MetalRenderer: RuntimeFrameRenderer {
     private weak var renderTargetProvider: (any MetalRenderTargetProviding)?
     private let metalContext: MetalContext
+    private let trianglePipeline: TrianglePipeline
 
     init?(renderTargetProvider: any MetalRenderTargetProviding) {
-        guard let metalContext = MetalContext(device: renderTargetProvider.metalDevice) else {
+        guard let metalContext = MetalContext(device: renderTargetProvider.metalDevice),
+              let trianglePipeline = TrianglePipeline(device: metalContext.device) else {
             return nil
         }
 
         self.renderTargetProvider = renderTargetProvider
         self.metalContext = metalContext
+        self.trianglePipeline = trianglePipeline
     }
 
     func renderFrame(_ context: RuntimeFrameContext) {
@@ -28,6 +31,8 @@ final class MetalRenderer: RuntimeFrameRenderer {
         }
 
         let clearColor = context.renderFrameSnapshot?.clearColor ?? .black
+        let triangle = context.renderFrameSnapshot?.triangle
+        let drawablePixelSize = presentation.resolvedDrawablePixelSize
         let renderPassDescriptor = renderTarget.renderPassDescriptor
         guard let colorAttachment = renderPassDescriptor.colorAttachments[0] else {
             return
@@ -46,20 +51,30 @@ final class MetalRenderer: RuntimeFrameRenderer {
             return
         }
 
-        encoder.label = "MetalRenderer.ClearPass"
+        encoder.label = "MetalRenderer.MainPass"
         for viewport in viewportLayout.viewports {
-            guard let metalViewport = metalViewport(
-                for: viewport.rectPxTopLeft,
-                drawablePixelSize: presentation.resolvedDrawablePixelSize
+            guard let clippedViewportRect = clippedViewportRect(
+                rectPxTopLeft: viewport.rectPxTopLeft,
+                drawablePixelSize: drawablePixelSize
+            ), let metalViewport = metalViewport(
+                for: clippedViewportRect
             ), let scissorRect = scissorRect(
-                for: viewport.rectPxTopLeft,
-                drawablePixelSize: presentation.resolvedDrawablePixelSize
+                for: clippedViewportRect
             ) else {
                 continue
             }
 
             encoder.setViewport(metalViewport)
             encoder.setScissorRect(scissorRect)
+
+            if let triangle {
+                trianglePipeline.encode(
+                    triangle: triangle,
+                    viewportRectPxTopLeft: clippedViewportRect,
+                    colorPixelFormat: renderTarget.colorPixelFormat,
+                    into: encoder
+                )
+            }
         }
         encoder.endEncoding()
 
@@ -68,22 +83,14 @@ final class MetalRenderer: RuntimeFrameRenderer {
         commandBuffer.commit()
     }
 
-    private func metalViewport(
-        for rectPxTopLeft: CGRect,
-        drawablePixelSize: CGSize
-    ) -> MTLViewport? {
-        let clippedRect = clippedViewportRect(
-            rectPxTopLeft: rectPxTopLeft,
-            drawablePixelSize: drawablePixelSize
-        )
+    private func metalViewport(for clippedRect: CGRect) -> MTLViewport? {
         guard clippedRect.width > 0, clippedRect.height > 0 else {
             return nil
         }
 
-        let metalY = Double(drawablePixelSize.height - clippedRect.maxY)
         return MTLViewport(
             originX: Double(clippedRect.origin.x),
-            originY: metalY,
+            originY: Double(clippedRect.origin.y),
             width: Double(clippedRect.width),
             height: Double(clippedRect.height),
             znear: 0,
@@ -91,14 +98,8 @@ final class MetalRenderer: RuntimeFrameRenderer {
         )
     }
 
-    private func scissorRect(
-        for rectPxTopLeft: CGRect,
-        drawablePixelSize: CGSize
-    ) -> MTLScissorRect? {
-        let clippedRect = clippedViewportRect(
-            rectPxTopLeft: rectPxTopLeft,
-            drawablePixelSize: drawablePixelSize
-        ).integral
+    private func scissorRect(for clippedRect: CGRect) -> MTLScissorRect? {
+        let clippedRect = clippedRect.integral
         guard clippedRect.width > 0, clippedRect.height > 0 else {
             return nil
         }
@@ -119,8 +120,13 @@ final class MetalRenderer: RuntimeFrameRenderer {
     private func clippedViewportRect(
         rectPxTopLeft: CGRect,
         drawablePixelSize: CGSize
-    ) -> CGRect {
+    ) -> CGRect? {
         let drawableBounds = CGRect(origin: .zero, size: drawablePixelSize)
-        return rectPxTopLeft.intersection(drawableBounds)
+        let clippedRect = rectPxTopLeft.intersection(drawableBounds)
+        guard clippedRect.width > 0, clippedRect.height > 0 else {
+            return nil
+        }
+
+        return clippedRect
     }
 }

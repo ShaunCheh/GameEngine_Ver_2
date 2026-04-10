@@ -4,6 +4,7 @@ import Foundation
 final class TriangleDemoEngine: RenderableEngineCore, VirtualControlsAwareEngineCore {
     private let clearColor: RenderClearColor
     private let triangleVertices: [RenderTriangleVertex]
+    private let triangleColor: RenderTriangleColor
     private let angularVelocityRadiansPerSecond: Float
     private var rotationRadians: Float = 0
 
@@ -15,10 +16,12 @@ final class TriangleDemoEngine: RenderableEngineCore, VirtualControlsAwareEngine
             alpha: 1
         ),
         triangleVertices: [RenderTriangleVertex] = RenderTrianglePrimitive.unitTriangle.vertices,
-        angularVelocityRadiansPerSecond: Float = .pi / 3
+        triangleColor: RenderTriangleColor = .accent,
+        angularVelocityRadiansPerSecond: Float = 0
     ) {
         self.clearColor = clearColor
         self.triangleVertices = triangleVertices
+        self.triangleColor = triangleColor
         self.angularVelocityRadiansPerSecond = angularVelocityRadiansPerSecond
     }
 
@@ -35,7 +38,8 @@ final class TriangleDemoEngine: RenderableEngineCore, VirtualControlsAwareEngine
             clearColor: clearColor,
             triangle: RenderTrianglePrimitive(
                 vertices: triangleVertices,
-                transform: RenderTransform2D(rotationRadians: rotationRadians)
+                transform: RenderTransform2D(rotationRadians: rotationRadians),
+                color: triangleColor
             )
         )
     }
