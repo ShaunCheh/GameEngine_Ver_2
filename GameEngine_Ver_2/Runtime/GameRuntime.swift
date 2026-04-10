@@ -29,6 +29,7 @@ final class GameRuntime {
     private let frameDriver: any FrameDriver
     private let inputQueue: InputQueue
     private let inputSystem: InputSystem
+    private let viewportPolicy: ViewportPolicy
     private var renderSurfaceProvider: (any RenderSurfaceProviding)?
     private var frameInputConsumers: [any RuntimeFrameInputConsumer] = []
     private var frameRenderers: [any RuntimeFrameRenderer] = []
@@ -45,12 +46,14 @@ final class GameRuntime {
         engine: any EngineCore,
         frameDriver: any FrameDriver,
         inputQueue: InputQueue,
-        inputSystem: InputSystem
+        inputSystem: InputSystem,
+        viewportPolicy: ViewportPolicy = .singleFullSurface
     ) {
         self.engine = engine
         self.frameDriver = frameDriver
         self.inputQueue = inputQueue
         self.inputSystem = inputSystem
+        self.viewportPolicy = viewportPolicy
 
         self.frameDriver.installFrameHandler { [weak self] deltaTime in
             self?.onFrame(deltaTime: deltaTime)
@@ -62,7 +65,8 @@ final class GameRuntime {
             engine: engine,
             frameDriver: frameDriver,
             inputQueue: InputQueue(),
-            inputSystem: InputSystem()
+            inputSystem: InputSystem(),
+            viewportPolicy: .singleFullSurface
         )
     }
 
@@ -71,7 +75,8 @@ final class GameRuntime {
             engine: engine,
             frameDriver: ManualFrameDriver(),
             inputQueue: InputQueue(),
-            inputSystem: InputSystem()
+            inputSystem: InputSystem(),
+            viewportPolicy: .singleFullSurface
         )
     }
 
@@ -257,7 +262,10 @@ final class GameRuntime {
             return nil
         }
 
-        return .singleFullSurface(for: presentation)
+        return ViewportSystem.compute(
+            presentation: presentation,
+            policy: viewportPolicy
+        )
     }
 
     private func dispatchFrameInputConsumers(_ context: inout RuntimeFrameContext) {

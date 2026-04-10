@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 
 struct RuntimeFrameContext {
@@ -11,35 +10,6 @@ struct RuntimeFrameContext {
     var viewportLayout: ViewportLayout? = nil
     var renderFrameSnapshot: RenderFrameSnapshot? = nil
     var virtualControls: VirtualControlsState?
-}
-
-struct ViewportID: RawRepresentable, Equatable, Hashable {
-    var rawValue: String
-
-    static let main = ViewportID(rawValue: "main")
-}
-
-struct ViewportDescriptor: Equatable {
-    var id: ViewportID
-    var rectPxTopLeft: CGRect
-}
-
-struct ViewportLayout: Equatable {
-    var presentationPixelSize: CGSize
-    var viewports: [ViewportDescriptor]
-
-    static func singleFullSurface(for presentation: PresentationState) -> ViewportLayout {
-        let drawableSize = presentation.resolvedDrawablePixelSize
-        return ViewportLayout(
-            presentationPixelSize: drawableSize,
-            viewports: [
-                ViewportDescriptor(
-                    id: .main,
-                    rectPxTopLeft: CGRect(origin: .zero, size: drawableSize)
-                )
-            ]
-        )
-    }
 }
 
 struct RenderClearColor: Equatable {
