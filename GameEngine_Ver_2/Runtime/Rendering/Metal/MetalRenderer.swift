@@ -10,11 +10,13 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
         var presentation: PresentationState
         var viewportLayout: ViewportLayout
         var renderFrameSnapshot: RenderFrameSnapshot?
+        var virtualControls: VirtualControlsState
     }
 
     private weak var drawScheduler: (any MetalDrawScheduling)?
     private let metalContext: MetalContext
     private let trianglePipeline: TrianglePipeline
+    private let virtualControlsMetalPipeline: VirtualControlsMetalPipeline
     private var pendingFrame: PendingMetalFrame?
 
     init?(
@@ -29,11 +31,13 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
         self.drawScheduler = drawScheduler
         self.metalContext = metalContext
         self.trianglePipeline = trianglePipeline
+        self.virtualControlsMetalPipeline = VirtualControlsMetalPipeline()
     }
 
-    /// Caches the latest frame snapshot and asks the host view to schedule a draw.
-    /// This method intentionally does not touch drawables or present anything,
-    /// so runtime code cannot bypass the host-controlled `MTKView` lifecycle.
+    /// Caches the latest frame snapshot plus Metal-overlay state and asks the
+    /// host view to schedule a draw. This method intentionally does not touch
+    /// drawables or present anything, so runtime code cannot bypass the
+    /// host-controlled `MTKView` lifecycle.
     func renderFrame(_ context: RuntimeFrameContext) {
         guard let presentation = context.presentation,
               presentation.isVisible,
@@ -47,7 +51,8 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
             frameIndex: context.frameIndex,
             presentation: presentation,
             viewportLayout: viewportLayout,
-            renderFrameSnapshot: context.renderFrameSnapshot
+            renderFrameSnapshot: context.renderFrameSnapshot,
+            virtualControls: context.virtualControls ?? .disabled
         )
 
         logCachedFrame(
@@ -127,6 +132,14 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
                 )
             }
         }
+        // Stage 2 threads virtual-controls state into the Metal frame cache so
+        // Stage 3 can append the real overlay draw after scene encoding.
+        virtualControlsMetalPipeline.encode(
+            virtualControls: pendingFrame.virtualControls,
+            presentation: pendingFrame.presentation,
+            colorPixelFormat: renderTarget.colorPixelFormat,
+            into: encoder
+        )
         encoder.endEncoding()
 
         commandBuffer.label = "MetalRenderer.CommandBuffer.\(pendingFrame.frameIndex)"
