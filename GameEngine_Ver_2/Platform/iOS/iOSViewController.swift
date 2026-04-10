@@ -27,6 +27,7 @@ final class iOSViewController: UIViewController {
 
     override func loadView() {
         view = gameView
+        frameDriver.attach(to: gameView)
         runtime.attachRenderSurfaceProvider(gameView)
         runtime.addFrameInputConsumer(virtualControlsSystem)
         if let metalRenderer {
@@ -45,6 +46,7 @@ final class iOSViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        frameDriver.attach(to: gameView)
         gameView.handleFocusGained()
     }
 

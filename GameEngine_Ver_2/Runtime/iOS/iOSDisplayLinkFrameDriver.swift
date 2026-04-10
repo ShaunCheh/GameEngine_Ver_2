@@ -11,9 +11,21 @@ import UIKit
 
 @MainActor
 final class iOSDisplayLinkFrameDriver: NSObject, FrameDriver {
+    private weak var hostView: UIView?
     private var frameHandler: ((TimeInterval) -> Void)?
     private var displayLink: CADisplayLink?
     private var lastTimestamp: CFTimeInterval?
+
+    /// Stores the host view whose screen should drive display-link pacing.
+    /// This keeps iOS setup aligned with the macOS path, where the frame driver
+    /// is explicitly attached to the rendering host before `start()`.
+    func attach(to view: UIView) {
+        hostView = view
+
+        if let displayLink {
+            configure(displayLink, for: view)
+        }
+    }
 
     func installFrameHandler(_ handler: @escaping (TimeInterval) -> Void) {
         frameHandler = handler
@@ -22,11 +34,18 @@ final class iOSDisplayLinkFrameDriver: NSObject, FrameDriver {
     func start() {
         if let displayLink {
             lastTimestamp = nil
+            configure(displayLink)
             displayLink.isPaused = false
             return
         }
 
+        guard let hostView else {
+            assertionFailure("iOSDisplayLinkFrameDriver requires a host view before start()")
+            return
+        }
+
         let displayLink = CADisplayLink(target: self, selector: #selector(onDisplayLinkTick(_:)))
+        configure(displayLink, for: hostView)
         displayLink.add(to: .main, forMode: .common)
 
         self.displayLink = displayLink
@@ -45,7 +64,10 @@ final class iOSDisplayLinkFrameDriver: NSObject, FrameDriver {
 
     func resume() {
         lastTimestamp = nil
-        displayLink?.isPaused = false
+        if let displayLink {
+            configure(displayLink)
+            displayLink.isPaused = false
+        }
     }
 
     @objc
@@ -60,6 +82,16 @@ final class iOSDisplayLinkFrameDriver: NSObject, FrameDriver {
 
         lastTimestamp = displayLink.timestamp
         frameHandler?(deltaTime)
+    }
+
+    private func configure(_ displayLink: CADisplayLink) {
+        guard let hostView else { return }
+        configure(displayLink, for: hostView)
+    }
+
+    private func configure(_ displayLink: CADisplayLink, for hostView: UIView) {
+        let screen = hostView.window?.screen ?? UIScreen.main
+        displayLink.preferredFramesPerSecond = max(screen.maximumFramesPerSecond, 1)
     }
 }
 #endif
