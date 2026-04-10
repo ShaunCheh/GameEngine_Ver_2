@@ -95,6 +95,7 @@ final class GameRuntime {
     func start() {
         guard runState == .stopped else { return }
 
+        invalidateFrameRenderers()
         let clearedPendingEvents = clearInputState()
         frameIndex = 0
         lastDeltaTime = 0
@@ -114,6 +115,7 @@ final class GameRuntime {
         let stoppedAtFrame = frameIndex
         let suppressedInputEvents = consumeSuppressedInputEventCount()
         frameDriver.stop()
+        invalidateFrameRenderers()
         runState = .stopped
         pauseReason = nil
         let clearedPendingEvents = clearInputState()
@@ -161,6 +163,7 @@ final class GameRuntime {
             return
         }
 
+        invalidateFrameRenderers()
         let clearedPendingEvents = clearInputState()
         logLifecycle(event: "focusLost", clearedPendingEvents: clearedPendingEvents)
     }
@@ -234,6 +237,7 @@ final class GameRuntime {
         runState = .paused
         pauseReason = reason
         frameDriver.pause()
+        invalidateFrameRenderers()
         logLifecycle(event: lifecycleEvent, clearedPendingEvents: clearedPendingEvents)
     }
 
@@ -278,6 +282,12 @@ final class GameRuntime {
     private func dispatchFrameRenderers(_ context: RuntimeFrameContext) {
         for renderer in frameRenderers {
             renderer.renderFrame(context)
+        }
+    }
+
+    private func invalidateFrameRenderers() {
+        for renderer in frameRenderers {
+            (renderer as? any RuntimeFrameRendererLifecycleAware)?.invalidatePendingFrame()
         }
     }
 

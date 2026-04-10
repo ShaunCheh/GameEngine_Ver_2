@@ -37,6 +37,11 @@ final class macOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Met
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        guard window != nil else {
+            handleFocusLost()
+            return
+        }
+
         window?.acceptsMouseMovedEvents = true
         activateInputFocus()
     }
@@ -96,6 +101,7 @@ final class macOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Met
     func currentRenderSurfaceSnapshot() -> RenderSurfaceSnapshot {
         let scale = max(window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1, 1)
         let safeArea = safeAreaInsets
+        let drawablePixelSize = normalizedDrawablePixelSize()
         let surfacePixelSize = CGSize(
             width: bounds.width * scale,
             height: bounds.height * scale
@@ -104,7 +110,7 @@ final class macOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Met
         return RenderSurfaceSnapshot(
             logicalSize: bounds.size,
             surfacePixelSize: surfacePixelSize,
-            drawablePixelSize: normalizedDrawablePixelSize(),
+            drawablePixelSize: drawablePixelSize,
             scale: scale,
             safeAreaInsets: RuntimeInsets(
                 top: safeArea.top,
@@ -112,7 +118,7 @@ final class macOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Met
                 bottom: safeArea.bottom,
                 right: safeArea.right
             ),
-            isVisible: window != nil && !isHidden && bounds.width > 0 && bounds.height > 0
+            isVisible: isRenderingHostVisible && drawablePixelSize != nil
         )
     }
 
@@ -132,10 +138,7 @@ final class macOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Met
     /// This is intentionally only a scheduling entry point; callers must not
     /// assume a drawable exists yet or bypass the host with their own lookup.
     func requestDraw() {
-        guard window != nil,
-              !isHidden,
-              bounds.width > 0,
-              bounds.height > 0 else {
+        guard isDrawableSurfaceReady else {
             return
         }
 
@@ -151,10 +154,7 @@ final class macOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Met
     /// view, not runtime code, owns `MTKView`'s presentation lifecycle.
     func draw(in view: MTKView) {
         guard view === self,
-              window != nil,
-              !isHidden,
-              bounds.width > 0,
-              bounds.height > 0,
+              isDrawableSurfaceReady,
               let renderTarget = makeCurrentRenderTarget(for: view) else {
             return
         }
@@ -176,6 +176,14 @@ final class macOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Met
             drawable: currentDrawable,
             colorPixelFormat: colorPixelFormat
         )
+    }
+
+    private var isRenderingHostVisible: Bool {
+        window != nil && !isHidden && bounds.width > 0 && bounds.height > 0
+    }
+
+    private var isDrawableSurfaceReady: Bool {
+        isRenderingHostVisible && device != nil && normalizedDrawablePixelSize() != nil
     }
 
     override func keyDown(with event: NSEvent) {

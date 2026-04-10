@@ -27,3 +27,10 @@ protocol RuntimeFrameRenderer: AnyObject {
     // drawable lifetime and must start the real onscreen draw pass themselves.
     func renderFrame(_ context: RuntimeFrameContext)
 }
+
+@MainActor
+protocol RuntimeFrameRendererLifecycleAware: AnyObject {
+    // Called when runtime lifecycle or host-surface state makes any cached
+    // frame invalid for future onscreen submission.
+    func invalidatePendingFrame()
+}

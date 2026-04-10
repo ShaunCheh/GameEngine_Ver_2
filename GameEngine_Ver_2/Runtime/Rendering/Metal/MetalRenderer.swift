@@ -1,9 +1,10 @@
 import CoreGraphics
 import Foundation
 import Metal
+import QuartzCore
 
 @MainActor
-final class MetalRenderer: RuntimeFrameRenderer, MetalFrameDrawing {
+final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAware, MetalFrameDrawing {
     private struct PendingMetalFrame {
         var frameIndex: UInt64
         var presentation: PresentationState
@@ -52,19 +53,32 @@ final class MetalRenderer: RuntimeFrameRenderer, MetalFrameDrawing {
         drawScheduler?.requestDraw()
     }
 
+    func invalidatePendingFrame() {
+        pendingFrame = nil
+    }
+
     /// Encodes and presents exactly one host-provided drawable.
     /// The caller must pass a fresh `MetalRenderTarget` that belongs to the
     /// current host-managed draw pass; this method must never fetch its own
     /// drawable or reuse a previously presented one.
     func drawPendingFrame(to renderTarget: MetalRenderTarget) {
-        guard let pendingFrame,
+        guard let pendingFrame else {
+            return
+        }
+
+        self.pendingFrame = nil
+
+        guard let drawablePixelSize = drawablePixelSize(from: renderTarget),
+              matchesDrawableSize(
+                  expected: pendingFrame.presentation.resolvedDrawablePixelSize,
+                  actual: drawablePixelSize
+              ),
               let commandBuffer = metalContext.commandQueue.makeCommandBuffer() else {
             return
         }
 
         let clearColor = pendingFrame.renderFrameSnapshot?.clearColor ?? .black
         let triangle = pendingFrame.renderFrameSnapshot?.triangle
-        let drawablePixelSize = pendingFrame.presentation.resolvedDrawablePixelSize
         let renderPassDescriptor = renderTarget.renderPassDescriptor
         guard let colorAttachment = renderPassDescriptor.colorAttachments[0] else {
             return
@@ -160,5 +174,22 @@ final class MetalRenderer: RuntimeFrameRenderer, MetalFrameDrawing {
         }
 
         return clippedRect
+    }
+
+    private func drawablePixelSize(from renderTarget: MetalRenderTarget) -> CGSize? {
+        let texture = renderTarget.drawable.texture
+        let drawablePixelSize = CGSize(
+            width: CGFloat(texture.width),
+            height: CGFloat(texture.height)
+        )
+        guard drawablePixelSize.width > 0, drawablePixelSize.height > 0 else {
+            return nil
+        }
+
+        return drawablePixelSize
+    }
+
+    private func matchesDrawableSize(expected: CGSize, actual: CGSize) -> Bool {
+        abs(expected.width - actual.width) < 0.5 && abs(expected.height - actual.height) < 0.5
     }
 }
