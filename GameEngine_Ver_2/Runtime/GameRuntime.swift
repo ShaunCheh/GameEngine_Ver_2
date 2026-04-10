@@ -36,6 +36,7 @@ final class GameRuntime {
     private var focusState: FocusState = .focused
     private var pauseReason: PauseReason?
     private var suppressedInputEventCount = 0
+    private var lastLoggedPresentation: PresentationState?
 
     private(set) var frameIndex: UInt64 = 0
     private(set) var lastDeltaTime: TimeInterval = 0
@@ -95,6 +96,7 @@ final class GameRuntime {
         focusState = .focused
         pauseReason = nil
         suppressedInputEventCount = 0
+        lastLoggedPresentation = nil
         inputSystem.resetFrameBoundary()
         runState = .running
         frameDriver.start()
@@ -111,6 +113,7 @@ final class GameRuntime {
         pauseReason = nil
         let clearedPendingEvents = clearInputState()
         lastDeltaTime = 0
+        lastLoggedPresentation = nil
         logLifecycle(
             event: "stopped",
             clearedPendingEvents: clearedPendingEvents,
@@ -196,12 +199,16 @@ final class GameRuntime {
         )
 
         dispatchFrameInputConsumers(&frameContext)
+        let presentationChanged = presentation != lastLoggedPresentation
         logFrame(
             deltaTime: deltaTime,
             pendingEventCount: pendingEvents.count,
             inputFrame: frameContext.rawInput,
-            virtualControls: frameContext.virtualControls
+            virtualControls: frameContext.virtualControls,
+            presentation: frameContext.presentation,
+            presentationChanged: presentationChanged
         )
+        lastLoggedPresentation = presentation
         updateEngine(with: frameContext)
         dispatchFrameRenderers(frameContext)
     }
@@ -302,8 +309,9 @@ final class GameRuntime {
             fields.append("suppressedInputs=\(suppressedInputEvents)")
         }
 
-        if let renderSurfaceSummary = renderSurfaceSummary(currentRenderSurfaceSnapshot()) {
-            fields.append("surface={\(renderSurfaceSummary)}")
+        let renderSurface = currentRenderSurfaceSnapshot()
+        if let presentationSummary = presentationSummary(currentPresentationState(from: renderSurface)) {
+            fields.append("presentation={\(presentationSummary)}")
         }
 
         NSLog("[GameRuntime] %@", fields.joined(separator: " "))
@@ -313,7 +321,9 @@ final class GameRuntime {
         deltaTime: TimeInterval,
         pendingEventCount: Int,
         inputFrame: InputFrame,
-        virtualControls: VirtualControlsState?
+        virtualControls: VirtualControlsState?,
+        presentation: PresentationState?,
+        presentationChanged: Bool
     ) {
         let hasInputChanges =
             pendingEventCount > 0
@@ -326,7 +336,7 @@ final class GameRuntime {
             || !inputFrame.changedTouches.isEmpty
             || hasVirtualControlsChanges(virtualControls)
 
-        guard hasInputChanges || frameIndex <= 5 || frameIndex.isMultiple(of: 120) else { return }
+        guard hasInputChanges || presentationChanged || frameIndex <= 5 || frameIndex.isMultiple(of: 120) else { return }
 
         let deltaMilliseconds = deltaTime * 1000
         var fields = [
@@ -345,6 +355,10 @@ final class GameRuntime {
 
         if let virtualControlsSummary = virtualControlsSummary(virtualControls) {
             fields.append("virtualControls={\(virtualControlsSummary)}")
+        }
+
+        if let presentationSummary = presentationSummary(presentation) {
+            fields.append("presentation={\(presentationSummary)}")
         }
 
         NSLog("[GameRuntime] %@", fields.joined(separator: " "))
@@ -427,22 +441,31 @@ final class GameRuntime {
         vector.dx == .zero && vector.dy == .zero
     }
 
-    private func renderSurfaceSummary(_ snapshot: RenderSurfaceSnapshot?) -> String? {
-        guard let snapshot else {
+    private func presentationSummary(_ presentation: PresentationState?) -> String? {
+        guard let presentation else {
             return nil
         }
 
-        let logicalSize = String(format: "(%.1f,%.1f)", snapshot.logicalSize.width, snapshot.logicalSize.height)
-        let pixelSize = String(format: "(%.1f,%.1f)", snapshot.pixelSize.width, snapshot.pixelSize.height)
+        let logicalSize = String(format: "(%.1f,%.1f)", presentation.logicalSize.width, presentation.logicalSize.height)
+        let surfacePixelSize = String(
+            format: "(%.1f,%.1f)",
+            presentation.surfacePixelSize.width,
+            presentation.surfacePixelSize.height
+        )
+        let drawablePixelSize = String(
+            format: "(%.1f,%.1f)",
+            presentation.resolvedDrawablePixelSize.width,
+            presentation.resolvedDrawablePixelSize.height
+        )
         let safeArea = String(
             format: "(top=%.1f,left=%.1f,bottom=%.1f,right=%.1f)",
-            snapshot.safeAreaInsets.top,
-            snapshot.safeAreaInsets.left,
-            snapshot.safeAreaInsets.bottom,
-            snapshot.safeAreaInsets.right
+            presentation.safeAreaInsets.top,
+            presentation.safeAreaInsets.left,
+            presentation.safeAreaInsets.bottom,
+            presentation.safeAreaInsets.right
         )
 
-        return "logicalSize=\(logicalSize) pixelSize=\(pixelSize) scale=\(String(format: "%.2f", snapshot.scale)) safeArea=\(safeArea) visible=\(snapshot.isVisible)"
+        return "logicalSize=\(logicalSize) surfacePixelSize=\(surfacePixelSize) drawablePixelSize=\(drawablePixelSize) scale=\(String(format: "%.2f", presentation.scale)) safeArea=\(safeArea) visible=\(presentation.isVisible)"
     }
 
     private func hasVirtualControlsChanges(_ virtualControls: VirtualControlsState?) -> Bool {

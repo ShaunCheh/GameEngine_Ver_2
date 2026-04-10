@@ -137,7 +137,7 @@ final class VirtualControlsRenderer: RuntimeFrameRenderer {
             return
         }
 
-        if context.renderSurface?.isVisible == true {
+        if context.presentation?.isVisible == true {
             overlayView.state = context.virtualControls ?? .disabled
         } else {
             overlayView.state = .disabled

@@ -93,9 +93,15 @@ final class macOSGameView: MTKView, RenderSurfaceProviding {
     func currentRenderSurfaceSnapshot() -> RenderSurfaceSnapshot {
         let scale = max(window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1, 1)
         let safeArea = safeAreaInsets
+        let surfacePixelSize = CGSize(
+            width: bounds.width * scale,
+            height: bounds.height * scale
+        )
 
         return RenderSurfaceSnapshot(
             logicalSize: bounds.size,
+            surfacePixelSize: surfacePixelSize,
+            drawablePixelSize: normalizedDrawablePixelSize(),
             scale: scale,
             safeAreaInsets: RuntimeInsets(
                 top: safeArea.top,
@@ -105,6 +111,14 @@ final class macOSGameView: MTKView, RenderSurfaceProviding {
             ),
             isVisible: window != nil && !isHidden && bounds.width > 0 && bounds.height > 0
         )
+    }
+
+    private func normalizedDrawablePixelSize() -> CGSize? {
+        guard drawableSize.width > 0, drawableSize.height > 0 else {
+            return nil
+        }
+
+        return drawableSize
     }
 
     override func keyDown(with event: NSEvent) {
