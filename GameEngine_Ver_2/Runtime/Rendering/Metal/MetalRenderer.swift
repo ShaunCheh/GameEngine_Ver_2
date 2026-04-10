@@ -50,6 +50,11 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
             renderFrameSnapshot: context.renderFrameSnapshot
         )
 
+        logCachedFrame(
+            frameIndex: context.frameIndex,
+            presentation: presentation,
+            viewportCount: viewportLayout.viewports.count
+        )
         drawScheduler?.requestDraw()
     }
 
@@ -127,6 +132,11 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
         commandBuffer.label = "MetalRenderer.CommandBuffer.\(pendingFrame.frameIndex)"
         commandBuffer.present(renderTarget.drawable)
         commandBuffer.commit()
+        logPresentedFrame(
+            frameIndex: pendingFrame.frameIndex,
+            drawablePixelSize: drawablePixelSize,
+            viewportCount: pendingFrame.viewportLayout.viewports.count
+        )
     }
 
     private func metalViewport(for clippedRect: CGRect) -> MTLViewport? {
@@ -191,5 +201,47 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
 
     private func matchesDrawableSize(expected: CGSize, actual: CGSize) -> Bool {
         abs(expected.width - actual.width) < 0.5 && abs(expected.height - actual.height) < 0.5
+    }
+
+    private func logCachedFrame(
+        frameIndex: UInt64,
+        presentation: PresentationState,
+        viewportCount: Int
+    ) {
+        guard shouldLog(frameIndex: frameIndex) else {
+            return
+        }
+
+        let drawableSize = presentation.resolvedDrawablePixelSize
+        let fields = [
+            "kind=cachedFrame",
+            "frame=\(frameIndex)",
+            "visible=\(presentation.isVisible)",
+            "viewportCount=\(viewportCount)",
+            String(format: "drawablePixelSize=(%.1f,%.1f)", drawableSize.width, drawableSize.height)
+        ]
+        NSLog("[MetalRenderer] %@", fields.joined(separator: " "))
+    }
+
+    private func logPresentedFrame(
+        frameIndex: UInt64,
+        drawablePixelSize: CGSize,
+        viewportCount: Int
+    ) {
+        guard shouldLog(frameIndex: frameIndex) else {
+            return
+        }
+
+        let fields = [
+            "kind=presentedFrame",
+            "frame=\(frameIndex)",
+            "viewportCount=\(viewportCount)",
+            String(format: "drawablePixelSize=(%.1f,%.1f)", drawablePixelSize.width, drawablePixelSize.height)
+        ]
+        NSLog("[MetalRenderer] %@", fields.joined(separator: " "))
+    }
+
+    private func shouldLog(frameIndex: UInt64) -> Bool {
+        frameIndex <= 5 || frameIndex.isMultiple(of: 120)
     }
 }

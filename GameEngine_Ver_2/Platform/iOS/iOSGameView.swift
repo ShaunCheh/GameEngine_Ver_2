@@ -15,6 +15,8 @@ final class iOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Metal
     weak var metalFrameDrawer: (any MetalFrameDrawing)?
     private var touchIdentifiers: [ObjectIdentifier: Int] = [:]
     private var nextTouchIdentifier = 1
+    private var drawRequestSequence: UInt64 = 0
+    private var drawEntrySequence: UInt64 = 0
 
     init(runtime: GameRuntime) {
         self.runtime = runtime
@@ -112,6 +114,8 @@ final class iOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Metal
     /// This is intentionally only a scheduling entry point; callers must not
     /// assume a drawable exists yet or bypass the host with their own lookup.
     func requestDraw() {
+        drawRequestSequence += 1
+        logRenderEvent(kind: "requestDraw", sequence: drawRequestSequence)
         guard isDrawableSurfaceReady else {
             return
         }
@@ -127,6 +131,8 @@ final class iOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Metal
     /// Drawables and render pass descriptors must be acquired here so the host
     /// view, not runtime code, owns `MTKView`'s presentation lifecycle.
     func draw(in view: MTKView) {
+        drawEntrySequence += 1
+        logRenderEvent(kind: "drawIn", sequence: drawEntrySequence, view: view)
         guard view === self,
               isDrawableSurfaceReady,
               let renderTarget = makeCurrentRenderTarget(for: view) else {
@@ -158,6 +164,28 @@ final class iOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Metal
 
     private var isDrawableSurfaceReady: Bool {
         isRenderingHostVisible && device != nil && normalizedDrawablePixelSize() != nil
+    }
+
+    private func logRenderEvent(kind: String, sequence: UInt64, view: MTKView? = nil) {
+        guard shouldLog(sequence: sequence) else {
+            return
+        }
+
+        let drawableSize = (view ?? self).drawableSize
+        let fields = [
+            "kind=\(kind)",
+            "sequence=\(sequence)",
+            "visible=\(isRenderingHostVisible)",
+            "drawableReady=\(isDrawableSurfaceReady)",
+            "window=\(window != nil)",
+            String(format: "bounds=(%.1f,%.1f)", bounds.width, bounds.height),
+            String(format: "drawableSize=(%.1f,%.1f)", drawableSize.width, drawableSize.height)
+        ]
+        NSLog("[iOSGameView] %@", fields.joined(separator: " "))
+    }
+
+    private func shouldLog(sequence: UInt64) -> Bool {
+        sequence <= 5 || sequence.isMultiple(of: 120)
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
