@@ -1,0 +1,58 @@
+import Foundation
+
+@MainActor
+final class TriangleDemoEngine: RenderableEngineCore, VirtualControlsAwareEngineCore {
+    private let clearColor: RenderClearColor
+    private let triangleVertices: [RenderTriangleVertex]
+    private let angularVelocityRadiansPerSecond: Float
+    private var rotationRadians: Float = 0
+
+    init(
+        clearColor: RenderClearColor = RenderClearColor(
+            red: 0.08,
+            green: 0.09,
+            blue: 0.12,
+            alpha: 1
+        ),
+        triangleVertices: [RenderTriangleVertex] = RenderTrianglePrimitive.unitTriangle.vertices,
+        angularVelocityRadiansPerSecond: Float = .pi / 3
+    ) {
+        self.clearColor = clearColor
+        self.triangleVertices = triangleVertices
+        self.angularVelocityRadiansPerSecond = angularVelocityRadiansPerSecond
+    }
+
+    func update(deltaTime: TimeInterval, input: InputFrame) {
+        advanceAnimation(deltaTime: deltaTime)
+    }
+
+    func update(deltaTime: TimeInterval, input: InputFrame, virtualControls: VirtualControlsState) {
+        advanceAnimation(deltaTime: deltaTime)
+    }
+
+    func currentRenderFrameSnapshot() -> RenderFrameSnapshot {
+        RenderFrameSnapshot(
+            clearColor: clearColor,
+            triangle: RenderTrianglePrimitive(
+                vertices: triangleVertices,
+                transform: RenderTransform2D(rotationRadians: rotationRadians)
+            )
+        )
+    }
+
+    private func advanceAnimation(deltaTime: TimeInterval) {
+        let deltaRadians = angularVelocityRadiansPerSecond * Float(deltaTime)
+        rotationRadians = normalizedAngle(rotationRadians + deltaRadians)
+    }
+
+    private func normalizedAngle(_ angle: Float) -> Float {
+        let fullTurn = Float.pi * 2
+        var wrapped = angle.truncatingRemainder(dividingBy: fullTurn)
+
+        if wrapped < 0 {
+            wrapped += fullTurn
+        }
+
+        return wrapped
+    }
+}

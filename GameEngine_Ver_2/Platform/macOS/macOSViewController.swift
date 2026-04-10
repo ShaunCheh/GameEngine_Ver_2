@@ -9,7 +9,7 @@
 import AppKit
 
 final class macOSViewController: NSViewController {
-    private let engineCore = PlaceholderEngineCore()
+    private let engineCore = TriangleDemoEngine()
     private let frameDriver = macOSDisplayLinkFrameDriver()
     private lazy var runtime = GameRuntime(engine: engineCore, frameDriver: frameDriver)
     private lazy var gameView = macOSGameView(runtime: runtime)

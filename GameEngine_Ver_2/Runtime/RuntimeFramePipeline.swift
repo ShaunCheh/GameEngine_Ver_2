@@ -12,39 +12,6 @@ struct RuntimeFrameContext {
     var virtualControls: VirtualControlsState?
 }
 
-struct RenderClearColor: Equatable {
-    var red: Double
-    var green: Double
-    var blue: Double
-    var alpha: Double
-
-    static let black = RenderClearColor(red: 0, green: 0, blue: 0, alpha: 1)
-}
-
-struct RenderTriangleVertex: Equatable {
-    var x: Float
-    var y: Float
-}
-
-struct RenderTrianglePrimitive: Equatable {
-    var vertices: [RenderTriangleVertex]
-    var rotationRadians: Float
-
-    static let unitTriangle = RenderTrianglePrimitive(
-        vertices: [
-            RenderTriangleVertex(x: 0, y: 0.6),
-            RenderTriangleVertex(x: -0.6, y: -0.6),
-            RenderTriangleVertex(x: 0.6, y: -0.6)
-        ],
-        rotationRadians: 0
-    )
-}
-
-struct RenderFrameSnapshot: Equatable {
-    var clearColor: RenderClearColor = .black
-    var triangle: RenderTrianglePrimitive? = nil
-}
-
 @MainActor
 protocol RuntimeFrameInputConsumer: AnyObject {
     // Runs after raw events are sampled into an InputFrame, before engine update.

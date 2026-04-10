@@ -9,7 +9,7 @@
 import UIKit
 
 final class iOSViewController: UIViewController {
-    private let engineCore = PlaceholderEngineCore()
+    private let engineCore = TriangleDemoEngine()
     private let frameDriver = iOSDisplayLinkFrameDriver()
     private let virtualControlsSystem = VirtualControlsSystem()
     private lazy var runtime = GameRuntime(engine: engineCore, frameDriver: frameDriver)

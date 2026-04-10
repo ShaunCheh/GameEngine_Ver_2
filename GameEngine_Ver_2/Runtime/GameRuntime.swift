@@ -215,6 +215,7 @@ final class GameRuntime {
         )
         lastLoggedPresentation = presentation
         updateEngine(with: frameContext)
+        frameContext.renderFrameSnapshot = currentRenderFrameSnapshot()
         dispatchFrameRenderers(frameContext)
     }
 
@@ -278,6 +279,10 @@ final class GameRuntime {
         for renderer in frameRenderers {
             renderer.renderFrame(context)
         }
+    }
+
+    private func currentRenderFrameSnapshot() -> RenderFrameSnapshot? {
+        (engine as? any RenderableEngineCore)?.currentRenderFrameSnapshot()
     }
 
     private func updateEngine(with context: RuntimeFrameContext) {

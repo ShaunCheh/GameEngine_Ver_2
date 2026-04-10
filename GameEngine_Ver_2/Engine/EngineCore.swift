@@ -18,6 +18,11 @@ protocol VirtualControlsAwareEngineCore: EngineCore {
 }
 
 @MainActor
+protocol RenderableEngineCore: EngineCore {
+    func currentRenderFrameSnapshot() -> RenderFrameSnapshot
+}
+
+@MainActor
 final class PlaceholderEngineCore: EngineCore {
     func update(deltaTime: TimeInterval, input: InputFrame) {
         // Stage 1 only establishes the runtime-to-engine boundary.
