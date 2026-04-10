@@ -17,7 +17,7 @@ final class TriangleDemoEngine: RenderableEngineCore, VirtualControlsAwareEngine
         ),
         triangleVertices: [RenderTriangleVertex] = RenderTrianglePrimitive.unitTriangle.vertices,
         triangleColor: RenderTriangleColor = .accent,
-        angularVelocityRadiansPerSecond: Float = 0
+        angularVelocityRadiansPerSecond: Float = .pi / 3
     ) {
         self.clearColor = clearColor
         self.triangleVertices = triangleVertices

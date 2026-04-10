@@ -22,3 +22,13 @@ struct ViewportLayout: Equatable {
     var presentationPixelSize: CGSize
     var viewports: [ViewportDescriptor]
 }
+
+extension ViewportLayout {
+    func viewport(for id: ViewportID) -> ViewportDescriptor? {
+        viewports.first(where: { $0.id == id })
+    }
+
+    var mainViewport: ViewportDescriptor? {
+        viewport(for: .main) ?? viewports.first
+    }
+}

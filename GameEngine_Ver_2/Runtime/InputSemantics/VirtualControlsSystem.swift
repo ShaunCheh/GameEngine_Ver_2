@@ -23,21 +23,22 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
     }
 
     func processFrameInput(_ context: inout RuntimeFrameContext) {
-        guard let renderSurface = context.renderSurface,
-              renderSurface.isVisible,
-              renderSurface.logicalSize.width > 0,
-              renderSurface.logicalSize.height > 0
+        guard let presentation = context.presentation,
+              presentation.isVisible,
+              presentation.logicalSize.width > 0,
+              presentation.logicalSize.height > 0,
+              let viewportLayout = context.viewportLayout,
+              let layout = VirtualControlsLayout.make(
+                  presentation: presentation,
+                  viewportLayout: viewportLayout,
+                  handedness: configuration.handedness
+              )
         else {
             reset()
             context.virtualControls = .disabled
             context.gameplayInput = context.rawInput
             return
         }
-
-        let layout = VirtualControlsLayout.make(
-            for: renderSurface,
-            handedness: configuration.handedness
-        )
         let previousButtonTouchIDs = buttonTouchIDs
         var consumedTouchIDs: Set<Int> = []
 
