@@ -21,6 +21,36 @@ struct RenderSurfaceSnapshot: Equatable {
     }
 }
 
+struct PresentationState: Equatable {
+    var logicalSize: CGSize = .zero
+    var surfacePixelSize: CGSize = .zero
+    var drawablePixelSize: CGSize?
+    var scale: CGFloat = 1
+    var safeAreaInsets: RuntimeInsets = .zero
+    var isVisible = false
+
+    init() {}
+
+    init(renderSurfaceSnapshot snapshot: RenderSurfaceSnapshot) {
+        logicalSize = snapshot.logicalSize
+        surfacePixelSize = snapshot.pixelSize
+        drawablePixelSize = snapshot.pixelSize
+        scale = snapshot.scale
+        safeAreaInsets = snapshot.safeAreaInsets
+        isVisible = snapshot.isVisible
+    }
+
+    var resolvedDrawablePixelSize: CGSize {
+        drawablePixelSize ?? surfacePixelSize
+    }
+}
+
+extension RenderSurfaceSnapshot {
+    var presentationState: PresentationState {
+        PresentationState(renderSurfaceSnapshot: self)
+    }
+}
+
 @MainActor
 protocol RenderSurfaceProviding: AnyObject {
     func currentRenderSurfaceSnapshot() -> RenderSurfaceSnapshot

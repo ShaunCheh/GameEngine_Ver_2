@@ -180,12 +180,18 @@ final class GameRuntime {
 
         let pendingEvents = inputQueue.drainPendingEvents()
         let rawInputFrame = inputSystem.sampleFrame(consuming: pendingEvents)
+        let renderSurface = currentRenderSurfaceSnapshot()
+        let presentation = currentPresentationState(from: renderSurface)
+        let viewportLayout = currentViewportLayout(from: presentation)
         var frameContext = RuntimeFrameContext(
             frameIndex: frameIndex,
             deltaTime: deltaTime,
             rawInput: rawInputFrame,
             gameplayInput: rawInputFrame,
-            renderSurface: currentRenderSurfaceSnapshot(),
+            renderSurface: renderSurface,
+            presentation: presentation,
+            viewportLayout: viewportLayout,
+            renderFrameSnapshot: nil,
             virtualControls: nil
         )
 
@@ -233,6 +239,18 @@ final class GameRuntime {
 
     private func currentRenderSurfaceSnapshot() -> RenderSurfaceSnapshot? {
         renderSurfaceProvider?.currentRenderSurfaceSnapshot()
+    }
+
+    private func currentPresentationState(from renderSurface: RenderSurfaceSnapshot?) -> PresentationState? {
+        renderSurface?.presentationState
+    }
+
+    private func currentViewportLayout(from presentation: PresentationState?) -> ViewportLayout? {
+        guard let presentation else {
+            return nil
+        }
+
+        return .singleFullSurface(for: presentation)
     }
 
     private func dispatchFrameInputConsumers(_ context: inout RuntimeFrameContext) {
