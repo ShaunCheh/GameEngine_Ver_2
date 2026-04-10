@@ -24,14 +24,15 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
         drawScheduler: any MetalDrawScheduling
     ) {
         guard let metalContext = MetalContext(device: deviceProvider.metalDevice),
-              let trianglePipeline = TrianglePipeline(device: metalContext.device) else {
+              let trianglePipeline = TrianglePipeline(device: metalContext.device),
+              let virtualControlsMetalPipeline = VirtualControlsMetalPipeline(device: metalContext.device) else {
             return nil
         }
 
         self.drawScheduler = drawScheduler
         self.metalContext = metalContext
         self.trianglePipeline = trianglePipeline
-        self.virtualControlsMetalPipeline = VirtualControlsMetalPipeline()
+        self.virtualControlsMetalPipeline = virtualControlsMetalPipeline
     }
 
     /// Caches the latest frame snapshot plus Metal-overlay state and asks the
@@ -132,8 +133,8 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
                 )
             }
         }
-        // Stage 2 threads virtual-controls state into the Metal frame cache so
-        // Stage 3 can append the real overlay draw after scene encoding.
+        // The Metal overlay draw stays in the same host-owned pass so stage 4
+        // can switch backends without introducing a second onscreen presenter.
         virtualControlsMetalPipeline.encode(
             virtualControls: pendingFrame.virtualControls,
             presentation: pendingFrame.presentation,
