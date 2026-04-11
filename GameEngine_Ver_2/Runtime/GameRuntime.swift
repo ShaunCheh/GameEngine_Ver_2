@@ -60,24 +60,34 @@ final class GameRuntime {
         }
     }
 
-    convenience init(engine: any EngineCore, frameDriver: any FrameDriver) {
+    convenience init(
+        engine: any EngineCore,
+        frameDriver: any FrameDriver,
+        viewportPolicy: ViewportPolicy
+    ) {
         self.init(
             engine: engine,
             frameDriver: frameDriver,
             inputQueue: InputQueue(),
             inputSystem: InputSystem(),
-            viewportPolicy: .singleFullSurface
+            viewportPolicy: viewportPolicy
+        )
+    }
+
+    convenience init(engine: any EngineCore, frameDriver: any FrameDriver) {
+        self.init(engine: engine, frameDriver: frameDriver, viewportPolicy: .singleFullSurface)
+    }
+
+    convenience init(engine: any EngineCore, viewportPolicy: ViewportPolicy) {
+        self.init(
+            engine: engine,
+            frameDriver: ManualFrameDriver(),
+            viewportPolicy: viewportPolicy
         )
     }
 
     convenience init(engine: any EngineCore) {
-        self.init(
-            engine: engine,
-            frameDriver: ManualFrameDriver(),
-            inputQueue: InputQueue(),
-            inputSystem: InputSystem(),
-            viewportPolicy: .singleFullSurface
-        )
+        self.init(engine: engine, viewportPolicy: .singleFullSurface)
     }
 
     func attachRenderSurfaceProvider(_ provider: any RenderSurfaceProviding) {

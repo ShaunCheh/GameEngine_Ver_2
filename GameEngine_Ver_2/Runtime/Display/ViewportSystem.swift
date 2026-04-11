@@ -8,17 +8,26 @@ enum ViewportSystem {
     ) -> ViewportLayout {
         switch policy {
         case .singleFullSurface:
-            let drawableSize = normalizedDrawableSize(from: presentation)
-            return ViewportLayout(
-                presentationPixelSize: drawableSize,
-                viewports: [
-                    ViewportDescriptor(
-                        id: .main,
-                        rectPxTopLeft: CGRect(origin: .zero, size: drawableSize)
-                    )
-                ]
-            )
+            return singleFullSurfaceLayout(from: presentation)
+        case .splitVertical:
+            // Stage 1 only formalizes the split-viewport data model. Keep the
+            // runtime behavior identical to full-surface rendering until
+            // stage 2 implements the real gameplay / controls split geometry.
+            return singleFullSurfaceLayout(from: presentation)
         }
+    }
+
+    private static func singleFullSurfaceLayout(from presentation: PresentationState) -> ViewportLayout {
+        let drawableSize = normalizedDrawableSize(from: presentation)
+        return ViewportLayout(
+            presentationPixelSize: drawableSize,
+            viewports: [
+                ViewportDescriptor(
+                    id: .main,
+                    rectPxTopLeft: CGRect(origin: .zero, size: drawableSize)
+                )
+            ]
+        )
     }
 
     private static func normalizedDrawableSize(from presentation: PresentationState) -> CGSize {

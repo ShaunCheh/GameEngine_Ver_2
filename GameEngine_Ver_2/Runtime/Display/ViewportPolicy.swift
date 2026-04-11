@@ -1,14 +1,22 @@
 import CoreGraphics
 import Foundation
 
+struct SplitVerticalViewportConfiguration: Equatable {
+    var gameplayHeightRatio: CGFloat = 0.5
+    var minimumControlsHeight: CGFloat = 220
+}
+
 enum ViewportPolicy: Equatable {
     case singleFullSurface
+    case splitVertical(SplitVerticalViewportConfiguration)
 }
 
 struct ViewportID: RawRepresentable, Equatable, Hashable {
     var rawValue: String
 
     static let main = ViewportID(rawValue: "main")
+    static let gameplay = ViewportID(rawValue: "gameplay")
+    static let virtualControls = ViewportID(rawValue: "virtualControls")
 }
 
 struct ViewportDescriptor: Equatable {
