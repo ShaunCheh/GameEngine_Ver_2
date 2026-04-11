@@ -31,6 +31,7 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
               let layout = VirtualControlsLayout.make(
                   presentation: presentation,
                   viewportLayout: viewportLayout,
+                  viewportID: .virtualControls,
                   handedness: configuration.handedness
               )
         else {
