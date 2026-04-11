@@ -11,7 +11,11 @@ import AppKit
 final class macOSViewController: NSViewController {
     private let engineCore = TriangleDemoEngine()
     private let frameDriver = macOSDisplayLinkFrameDriver()
-    private lazy var runtime = GameRuntime(engine: engineCore, frameDriver: frameDriver)
+    private lazy var runtime = GameRuntime(
+        engine: engineCore,
+        frameDriver: frameDriver,
+        viewportPolicy: .singleFullSurface
+    )
     private lazy var gameView = macOSGameView(runtime: runtime)
     private lazy var metalRenderer = MetalRenderer(
         deviceProvider: gameView,

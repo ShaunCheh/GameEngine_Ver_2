@@ -10,10 +10,15 @@ import UIKit
 
 final class iOSViewController: UIViewController {
     private let virtualControlsRenderMode: iOSVirtualControlsRenderMode
+    private let splitViewportConfiguration: SplitVerticalViewportConfiguration
     private let engineCore = TriangleDemoEngine()
     private let frameDriver = iOSDisplayLinkFrameDriver()
     private let virtualControlsSystem = VirtualControlsSystem()
-    private lazy var runtime = GameRuntime(engine: engineCore, frameDriver: frameDriver)
+    private lazy var runtime = GameRuntime(
+        engine: engineCore,
+        frameDriver: frameDriver,
+        viewportPolicy: .splitVertical(splitViewportConfiguration)
+    )
     private lazy var gameView = iOSGameView(runtime: runtime)
     private lazy var metalRenderer = MetalRenderer(
         deviceProvider: gameView,
@@ -34,8 +39,12 @@ final class iOSViewController: UIViewController {
         return UIViewVirtualControlsRenderer(overlayView: virtualControlsOverlayView)
     }()
 
-    init(virtualControlsRenderMode: iOSVirtualControlsRenderMode = .metal) {
+    init(
+        virtualControlsRenderMode: iOSVirtualControlsRenderMode = .metal,
+        splitViewportConfiguration: SplitVerticalViewportConfiguration = SplitVerticalViewportConfiguration()
+    ) {
         self.virtualControlsRenderMode = virtualControlsRenderMode
+        self.splitViewportConfiguration = splitViewportConfiguration
         super.init(nibName: nil, bundle: nil)
     }
 

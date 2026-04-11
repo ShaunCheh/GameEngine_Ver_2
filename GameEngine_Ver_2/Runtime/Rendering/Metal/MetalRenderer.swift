@@ -113,29 +113,24 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
         }
 
         encoder.label = "MetalRenderer.MainPass.\(pendingFrame.frameIndex)"
-        for viewport in pendingFrame.viewportLayout.viewports {
-            guard let clippedViewportRect = clippedViewportRect(
-                rectPxTopLeft: viewport.rectPxTopLeft,
-                drawablePixelSize: drawablePixelSize
-            ), let metalViewport = metalViewport(
-                for: clippedViewportRect
-            ), let scissorRect = scissorRect(
-                for: clippedViewportRect
-            ) else {
-                continue
-            }
-
+        if let triangle,
+           let sceneViewport = sceneViewport(in: pendingFrame.viewportLayout),
+           let clippedViewportRect = clippedViewportRect(
+               rectPxTopLeft: sceneViewport.rectPxTopLeft,
+               drawablePixelSize: drawablePixelSize
+           ), let metalViewport = metalViewport(
+               for: clippedViewportRect
+           ), let scissorRect = scissorRect(
+               for: clippedViewportRect
+           ) {
             encoder.setViewport(metalViewport)
             encoder.setScissorRect(scissorRect)
-
-            if let triangle {
-                trianglePipeline.encode(
-                    triangle: triangle,
-                    viewportRectPxTopLeft: clippedViewportRect,
-                    colorPixelFormat: renderTarget.colorPixelFormat,
-                    into: encoder
-                )
-            }
+            trianglePipeline.encode(
+                triangle: triangle,
+                viewportRectPxTopLeft: clippedViewportRect,
+                colorPixelFormat: renderTarget.colorPixelFormat,
+                into: encoder
+            )
         }
         // The Metal overlay draw stays in the same host-owned pass so stage 4
         // can switch backends without introducing a second onscreen presenter.
@@ -202,6 +197,10 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
         }
 
         return clippedRect
+    }
+
+    private func sceneViewport(in viewportLayout: ViewportLayout) -> ViewportDescriptor? {
+        viewportLayout.viewport(for: .gameplay) ?? viewportLayout.mainViewport
     }
 
     private func drawablePixelSize(from renderTarget: MetalRenderTarget) -> CGSize? {
