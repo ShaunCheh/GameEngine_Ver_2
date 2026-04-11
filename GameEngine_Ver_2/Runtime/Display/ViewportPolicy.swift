@@ -4,6 +4,7 @@ import Foundation
 struct SplitVerticalViewportConfiguration: Equatable {
     var gameplayHeightRatio: CGFloat = 0.5
     var minimumControlsHeight: CGFloat = 220
+    var minimumGameplayHeight: CGFloat = 160
 }
 
 enum ViewportPolicy: Equatable {
