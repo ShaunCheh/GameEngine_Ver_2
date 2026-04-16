@@ -13,14 +13,14 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
         var presentation: PresentationState
         var viewportLayout: ViewportLayout
         var renderFrameSnapshot: RenderFrameSnapshot?
-        var virtualControls: VirtualControlsState
     }
 
     private weak var drawScheduler: (any MetalDrawScheduling)?
     private let metalContext: MetalContext
     private let trianglePipeline: TrianglePipeline
-    private let virtualControlsMetalPipeline: VirtualControlsMetalPipeline
+    private let virtualControlsMetalRenderer: VirtualControlsMetalRenderer
     private var pendingFrame: PendingMetalFrame?
+    private var isVirtualControlsOverlayEnabled = false
 
     init?(
         deviceProvider: any MetalDeviceProviding,
@@ -28,26 +28,28 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
     ) {
         guard let metalContext = MetalContext(device: deviceProvider.metalDevice),
               let trianglePipeline = TrianglePipeline(device: metalContext.device),
-              let virtualControlsMetalPipeline = VirtualControlsMetalPipeline(device: metalContext.device) else {
+              let virtualControlsMetalRenderer = VirtualControlsMetalRenderer(device: metalContext.device) else {
             return nil
         }
 
         self.drawScheduler = drawScheduler
         self.metalContext = metalContext
         self.trianglePipeline = trianglePipeline
-        self.virtualControlsMetalPipeline = virtualControlsMetalPipeline
+        self.virtualControlsMetalRenderer = virtualControlsMetalRenderer
     }
 
-    /// Caches the latest frame snapshot plus Metal-overlay state and asks the
-    /// host view to schedule a draw. This method intentionally does not touch
-    /// drawables or present anything, so runtime code cannot bypass the
-    /// host-controlled `MTKView` lifecycle.
+    /// Caches the latest scene frame snapshot and asks the host view to
+    /// schedule a draw. During the stage-3 transition this type delegates the
+    /// Metal virtual-controls cache/encode work to VirtualControlsMetalRenderer
+    /// so the old presenter path can keep working until platform assembly
+    /// switches fully to CombinedMetalFrameDrawer in the next stage.
     func renderFrame(_ context: RuntimeFrameContext) {
         guard let presentation = context.presentation,
               presentation.isVisible,
               let viewportLayout = context.viewportLayout,
               !viewportLayout.viewports.isEmpty else {
             pendingFrame = nil
+            virtualControlsMetalRenderer.invalidatePendingFrame()
             return
         }
 
@@ -55,9 +57,13 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
             frameIndex: context.frameIndex,
             presentation: presentation,
             viewportLayout: viewportLayout,
-            renderFrameSnapshot: context.renderFrameSnapshot,
-            virtualControls: context.virtualControls ?? .disabled
+            renderFrameSnapshot: context.renderFrameSnapshot
         )
+        if isVirtualControlsOverlayEnabled {
+            virtualControlsMetalRenderer.renderFrame(context)
+        } else {
+            virtualControlsMetalRenderer.invalidatePendingFrame()
+        }
 
         logCachedFrame(
             frameIndex: context.frameIndex,
@@ -69,10 +75,14 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
 
     func invalidatePendingFrame() {
         pendingFrame = nil
+        virtualControlsMetalRenderer.invalidatePendingFrame()
     }
 
     func setVirtualControlsOverlayEnabled(_ isEnabled: Bool) {
-        virtualControlsMetalPipeline.setEnabled(isEnabled)
+        isVirtualControlsOverlayEnabled = isEnabled
+        if !isEnabled {
+            virtualControlsMetalRenderer.invalidatePendingFrame()
+        }
     }
 
     /// Encodes and presents exactly one host-provided drawable.
@@ -116,6 +126,13 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
         }
 
         encoder.label = "MetalRenderer.MainPass.\(pendingFrame.frameIndex)"
+        let envelope = CombinedMetalFrameEnvelope(
+            frameIndex: pendingFrame.frameIndex,
+            presentation: pendingFrame.presentation,
+            viewportLayout: pendingFrame.viewportLayout,
+            drawablePixelSize: drawablePixelSize,
+            colorPixelFormat: renderTarget.colorPixelFormat
+        )
         if let triangle,
            let sceneViewport = sceneViewport(in: pendingFrame.viewportLayout),
            let clippedViewportRect = clippedViewportRect(
@@ -135,14 +152,16 @@ final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAw
                 into: encoder
             )
         }
-        // The Metal overlay draw stays in the same host-owned pass so stage 4
-        // can switch backends without introducing a second onscreen presenter.
-        virtualControlsMetalPipeline.encode(
-            virtualControls: pendingFrame.virtualControls,
-            presentation: pendingFrame.presentation,
-            colorPixelFormat: renderTarget.colorPixelFormat,
-            into: encoder
-        )
+        // The legacy presenter path still reuses the extracted
+        // VirtualControlsMetalRenderer so stage 3 can split the Metal overlay
+        // responsibilities before stage 4 rewires iOS assembly to the new
+        // CombinedMetalFrameDrawer composition model.
+        if isVirtualControlsOverlayEnabled {
+            virtualControlsMetalRenderer.encodePendingFrame(
+                matching: envelope,
+                into: encoder
+            )
+        }
         encoder.endEncoding()
 
         commandBuffer.label = "MetalRenderer.CommandBuffer.\(pendingFrame.frameIndex)"

@@ -14,12 +14,14 @@ final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRenderer
     private weak var drawScheduler: (any MetalDrawScheduling)?
     private let metalContext: MetalContext
     private let sceneRenderer: SceneMetalRenderer
+    private let overlayRenderers: [any MetalComposableRenderer]
     private var pendingFrame: PendingCombinedMetalFrame?
 
     init?(
         deviceProvider: any MetalDeviceProviding,
         drawScheduler: any MetalDrawScheduling,
-        sceneRenderer: SceneMetalRenderer
+        sceneRenderer: SceneMetalRenderer,
+        overlayRenderers: [any MetalComposableRenderer] = []
     ) {
         guard let metalContext = MetalContext(device: deviceProvider.metalDevice) else {
             return nil
@@ -28,6 +30,7 @@ final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRenderer
         self.drawScheduler = drawScheduler
         self.metalContext = metalContext
         self.sceneRenderer = sceneRenderer
+        self.overlayRenderers = overlayRenderers
     }
 
     /// Caches the shared presentation envelope and asks the host view to
@@ -110,6 +113,12 @@ final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRenderer
             matching: envelope,
             into: encoder
         )
+        for overlayRenderer in overlayRenderers {
+            overlayRenderer.encodePendingFrame(
+                matching: envelope,
+                into: encoder
+            )
+        }
         encoder.endEncoding()
 
         commandBuffer.label = "CombinedMetalFrameDrawer.CommandBuffer.\(pendingFrame.frameIndex)"

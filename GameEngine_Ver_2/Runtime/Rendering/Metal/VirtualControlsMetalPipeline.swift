@@ -59,7 +59,6 @@ final class VirtualControlsMetalPipeline {
     private let glyphFragmentFunction: MTLFunction
     private var circlePipelineStates: [UInt: MTLRenderPipelineState] = [:]
     private var glyphPipelineStates: [UInt: MTLRenderPipelineState] = [:]
-    private var isEnabled = false
 
     init?(device: MTLDevice) {
         guard let library = device.makeDefaultLibrary(),
@@ -78,18 +77,13 @@ final class VirtualControlsMetalPipeline {
         self.glyphFragmentFunction = glyphFragmentFunction
     }
 
-    func setEnabled(_ isEnabled: Bool) {
-        self.isEnabled = isEnabled
-    }
-
     func encode(
         virtualControls: VirtualControlsState,
         presentation: PresentationState,
         colorPixelFormat: MTLPixelFormat,
         into encoder: MTLRenderCommandEncoder
     ) {
-        guard isEnabled,
-              virtualControls.isEnabled,
+        guard virtualControls.isEnabled,
               let layout = virtualControls.layout,
               presentation.logicalSize.width > 0,
               presentation.logicalSize.height > 0,

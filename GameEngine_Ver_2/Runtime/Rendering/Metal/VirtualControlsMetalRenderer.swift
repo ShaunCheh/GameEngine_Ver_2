@@ -1,10 +1,54 @@
 import Foundation
+import Metal
 
 @MainActor
-final class VirtualControlsMetalRenderer {
-    // Stage 0 reserves the final virtual-controls renderer ownership point so
-    // later stages can move virtualControls caching and Metal overlay encoding
-    // here without renaming files or platform assembly again. Stage 1 keeps
-    // the MetalComposableRenderer contract separate so this type can adopt it
-    // during the real split without changing its final file boundary.
+final class VirtualControlsMetalRenderer: MetalComposableRenderer {
+    private struct PendingVirtualControlsMetalFrame {
+        var frameIndex: UInt64
+        var virtualControls: VirtualControlsState
+    }
+
+    private let virtualControlsMetalPipeline: VirtualControlsMetalPipeline
+    private var pendingFrame: PendingVirtualControlsMetalFrame?
+
+    init?(device: MTLDevice) {
+        guard let virtualControlsMetalPipeline = VirtualControlsMetalPipeline(device: device) else {
+            return nil
+        }
+
+        self.virtualControlsMetalPipeline = virtualControlsMetalPipeline
+    }
+
+    func renderFrame(_ context: RuntimeFrameContext) {
+        guard context.presentation?.isVisible == true else {
+            pendingFrame = nil
+            return
+        }
+
+        pendingFrame = PendingVirtualControlsMetalFrame(
+            frameIndex: context.frameIndex,
+            virtualControls: context.virtualControls ?? .disabled
+        )
+    }
+
+    func invalidatePendingFrame() {
+        pendingFrame = nil
+    }
+
+    func encodePendingFrame(
+        matching envelope: CombinedMetalFrameEnvelope,
+        into encoder: MTLRenderCommandEncoder
+    ) {
+        guard let pendingFrame,
+              pendingFrame.frameIndex == envelope.frameIndex else {
+            return
+        }
+
+        virtualControlsMetalPipeline.encode(
+            virtualControls: pendingFrame.virtualControls,
+            presentation: envelope.presentation,
+            colorPixelFormat: envelope.colorPixelFormat,
+            into: encoder
+        )
+    }
 }
