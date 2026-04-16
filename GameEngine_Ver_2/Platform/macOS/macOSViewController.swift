@@ -17,10 +17,16 @@ final class macOSViewController: NSViewController {
         viewportPolicy: .singleFullSurface
     )
     private lazy var gameView = macOSGameView(runtime: runtime)
-    private lazy var combinedMetalFrameDrawer = CombinedMetalFrameDrawer(
-        deviceProvider: gameView,
-        drawScheduler: gameView
-    )
+    private lazy var sceneMetalRenderer = gameView.metalDevice.flatMap { device in
+        SceneMetalRenderer(device: device)
+    }
+    private lazy var combinedMetalFrameDrawer = sceneMetalRenderer.flatMap { sceneMetalRenderer in
+        CombinedMetalFrameDrawer(
+            deviceProvider: gameView,
+            drawScheduler: gameView,
+            sceneRenderer: sceneMetalRenderer
+        )
+    }
 
     deinit {
         NotificationCenter.default.removeObserver(self)
@@ -29,7 +35,8 @@ final class macOSViewController: NSViewController {
     override func loadView() {
         view = gameView
         runtime.attachRenderSurfaceProvider(gameView)
-        if let combinedMetalFrameDrawer {
+        if let sceneMetalRenderer, let combinedMetalFrameDrawer {
+            runtime.addFrameRenderer(sceneMetalRenderer)
             gameView.metalFrameDrawer = combinedMetalFrameDrawer
             runtime.addFrameRenderer(combinedMetalFrameDrawer)
         }
