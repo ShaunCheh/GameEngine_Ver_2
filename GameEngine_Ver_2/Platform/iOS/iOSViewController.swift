@@ -20,13 +20,23 @@ final class iOSViewController: UIViewController {
         viewportPolicy: .splitVertical(splitViewportConfiguration)
     )
     private lazy var gameView = iOSGameView(runtime: runtime)
-    private lazy var sceneMetalRenderer: SceneMetalRenderer? = {
-        guard virtualControlsRenderMode == .uiView,
+    private lazy var sceneMetalRenderer = gameView.metalDevice.flatMap { device in
+        SceneMetalRenderer(device: device)
+    }
+    private lazy var virtualControlsMetalRenderer: VirtualControlsMetalRenderer? = {
+        guard virtualControlsRenderMode == .metal,
               let device = gameView.metalDevice else {
             return nil
         }
 
-        return SceneMetalRenderer(device: device)
+        return VirtualControlsMetalRenderer(device: device)
+    }()
+    private lazy var combinedMetalOverlayRenderers: [any MetalComposableRenderer] = {
+        var renderers: [any MetalComposableRenderer] = []
+        if let virtualControlsMetalRenderer {
+            renderers.append(virtualControlsMetalRenderer)
+        }
+        return renderers
     }()
     private lazy var combinedMetalFrameDrawer: CombinedMetalFrameDrawer? = {
         guard let sceneMetalRenderer else {
@@ -36,13 +46,10 @@ final class iOSViewController: UIViewController {
         return CombinedMetalFrameDrawer(
             deviceProvider: gameView,
             drawScheduler: gameView,
-            sceneRenderer: sceneMetalRenderer
+            sceneRenderer: sceneMetalRenderer,
+            overlayRenderers: combinedMetalOverlayRenderers
         )
     }()
-    private lazy var legacyMetalRenderer = MetalRenderer(
-        deviceProvider: gameView,
-        drawScheduler: gameView
-    )
     private lazy var virtualControlsOverlayView: UIViewVirtualControlsOverlayView? = {
         guard virtualControlsRenderMode == .uiView else {
             return nil
@@ -81,22 +88,20 @@ final class iOSViewController: UIViewController {
         frameDriver.attach(to: gameView)
         runtime.attachRenderSurfaceProvider(gameView)
         runtime.addFrameInputConsumer(virtualControlsSystem)
-        switch virtualControlsRenderMode {
-        case .uiView:
-            if let sceneMetalRenderer, let combinedMetalFrameDrawer {
-                runtime.addFrameRenderer(sceneMetalRenderer)
+        if let sceneMetalRenderer, let combinedMetalFrameDrawer {
+            runtime.addFrameRenderer(sceneMetalRenderer)
+            switch virtualControlsRenderMode {
+            case .metal:
+                if let virtualControlsMetalRenderer {
+                    runtime.addFrameRenderer(virtualControlsMetalRenderer)
+                }
+            case .uiView:
                 if let virtualControlsRenderer {
                     runtime.addFrameRenderer(virtualControlsRenderer)
                 }
-                gameView.metalFrameDrawer = combinedMetalFrameDrawer
-                runtime.addFrameRenderer(combinedMetalFrameDrawer)
             }
-        case .metal:
-            if let legacyMetalRenderer {
-                legacyMetalRenderer.setVirtualControlsOverlayEnabled(true)
-                gameView.metalFrameDrawer = legacyMetalRenderer
-                runtime.addFrameRenderer(legacyMetalRenderer)
-            }
+            gameView.metalFrameDrawer = combinedMetalFrameDrawer
+            runtime.addFrameRenderer(combinedMetalFrameDrawer)
         }
         installVirtualControlsOverlayIfNeeded()
     }
