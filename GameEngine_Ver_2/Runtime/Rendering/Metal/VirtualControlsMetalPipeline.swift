@@ -29,9 +29,8 @@ private struct VirtualControlCirclePrimitive {
 }
 
 @MainActor
-// Stage 0 fixes this file as the virtual-controls GPU helper ownership point.
-// Renderer composition stays above this layer until the dedicated renderer is
-// extracted in later stages.
+// Pure GPU helper for virtual-controls primitives. Enablement and composition
+// stay in the renderer layer so this type only owns Metal encode details.
 final class VirtualControlsMetalPipeline {
     private enum ShaderFunctionName {
         static let circleVertex = "virtualControlsCircleVertexMain"

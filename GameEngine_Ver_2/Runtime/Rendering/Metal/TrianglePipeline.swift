@@ -9,8 +9,8 @@ struct TriangleUniforms {
 }
 
 @MainActor
-// Stage 0 fixes this file as the scene GPU helper ownership point. Renderer
-// composition changes happen above this layer in later scheme-3 stages.
+// Pure GPU helper for scene primitives. Higher-level renderer composition stays
+// outside this type so the same pipeline can be reused by different drawers.
 final class TrianglePipeline {
     private enum ShaderFunctionName {
         static let vertex = "triangleVertexMain"

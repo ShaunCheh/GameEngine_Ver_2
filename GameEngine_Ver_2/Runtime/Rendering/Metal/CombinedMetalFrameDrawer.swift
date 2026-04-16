@@ -34,7 +34,8 @@ final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRenderer
     }
 
     /// Caches the shared presentation envelope and asks the host view to
-    /// schedule a draw. Scene data stays cached in SceneMetalRenderer.
+    /// schedule a draw. Scene and overlay content remain cached inside the
+    /// composable renderers that this drawer coordinates.
     func renderFrame(_ context: RuntimeFrameContext) {
         guard let presentation = context.presentation,
               presentation.isVisible,
@@ -60,6 +61,10 @@ final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRenderer
 
     func invalidatePendingFrame() {
         pendingFrame = nil
+        sceneRenderer.invalidatePendingFrame()
+        for overlayRenderer in overlayRenderers {
+            overlayRenderer.invalidatePendingFrame()
+        }
     }
 
     /// Encodes and presents exactly one host-provided drawable.
