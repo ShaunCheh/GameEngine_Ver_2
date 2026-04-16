@@ -20,7 +20,7 @@ final class iOSViewController: UIViewController {
         viewportPolicy: .splitVertical(splitViewportConfiguration)
     )
     private lazy var gameView = iOSGameView(runtime: runtime)
-    private lazy var metalRenderer = MetalRenderer(
+    private lazy var combinedMetalFrameDrawer = CombinedMetalFrameDrawer(
         deviceProvider: gameView,
         drawScheduler: gameView
     )
@@ -62,10 +62,10 @@ final class iOSViewController: UIViewController {
         frameDriver.attach(to: gameView)
         runtime.attachRenderSurfaceProvider(gameView)
         runtime.addFrameInputConsumer(virtualControlsSystem)
-        if let metalRenderer {
-            metalRenderer.setVirtualControlsOverlayEnabled(virtualControlsRenderMode == .metal)
-            gameView.metalFrameDrawer = metalRenderer
-            runtime.addFrameRenderer(metalRenderer)
+        if let combinedMetalFrameDrawer {
+            combinedMetalFrameDrawer.setVirtualControlsOverlayEnabled(virtualControlsRenderMode == .metal)
+            gameView.metalFrameDrawer = combinedMetalFrameDrawer
+            runtime.addFrameRenderer(combinedMetalFrameDrawer)
         }
         if let virtualControlsRenderer {
             runtime.addFrameRenderer(virtualControlsRenderer)

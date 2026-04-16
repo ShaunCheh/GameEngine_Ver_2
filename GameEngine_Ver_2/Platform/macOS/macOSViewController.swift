@@ -17,7 +17,7 @@ final class macOSViewController: NSViewController {
         viewportPolicy: .singleFullSurface
     )
     private lazy var gameView = macOSGameView(runtime: runtime)
-    private lazy var metalRenderer = MetalRenderer(
+    private lazy var combinedMetalFrameDrawer = CombinedMetalFrameDrawer(
         deviceProvider: gameView,
         drawScheduler: gameView
     )
@@ -29,9 +29,9 @@ final class macOSViewController: NSViewController {
     override func loadView() {
         view = gameView
         runtime.attachRenderSurfaceProvider(gameView)
-        if let metalRenderer {
-            gameView.metalFrameDrawer = metalRenderer
-            runtime.addFrameRenderer(metalRenderer)
+        if let combinedMetalFrameDrawer {
+            gameView.metalFrameDrawer = combinedMetalFrameDrawer
+            runtime.addFrameRenderer(combinedMetalFrameDrawer)
         }
         frameDriver.attach(to: gameView)
     }

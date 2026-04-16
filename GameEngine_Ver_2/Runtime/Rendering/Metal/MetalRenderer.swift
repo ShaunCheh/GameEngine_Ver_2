@@ -4,6 +4,9 @@ import Metal
 import QuartzCore
 
 @MainActor
+// Stage 0 keeps the existing combined implementation in place so platform
+// assembly can switch to the final host-facing drawer name before the real
+// renderer split lands in later stages.
 final class MetalRenderer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAware, MetalFrameDrawing {
     private struct PendingMetalFrame {
         var frameIndex: UInt64
