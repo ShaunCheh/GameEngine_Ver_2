@@ -16,8 +16,8 @@ private struct MeshMaterialUniforms {
 /// Encodes indexed mesh draws for the scene renderer while staying ignorant of
 /// frame scheduling, drawable ownership, and bundle lookup. That separation is
 /// what lets the project grow from one preview car into multi-car races,
-/// streamed tracks, and additional passes without turning this type into a host
-/// view or runtime coordinator.
+/// streamed tracks, object-level vehicle articulation, and additional passes
+/// without turning this type into a host view or runtime coordinator.
 final class MeshPipeline {
     private enum ShaderFunctionName {
         static let vertex = "meshVertexMain"
@@ -27,6 +27,11 @@ final class MeshPipeline {
     private struct PipelineStateKey: Hashable {
         var colorPixelFormat: MTLPixelFormat
         var depthStencilPixelFormat: MTLPixelFormat
+    }
+
+    private enum ObjectDrawState {
+        case hidden
+        case visible(MeshFrameUniforms)
     }
 
     private let device: MTLDevice
@@ -66,11 +71,6 @@ final class MeshPipeline {
         guard let pipelineState = pipelineState(
             colorPixelFormat: colorPixelFormat,
             depthStencilPixelFormat: depthStencilPixelFormat
-        ),
-        let frameUniforms = frameUniforms(
-            for: meshInstance,
-            camera: camera,
-            viewportSize: viewportRectPxTopLeft.size
         ) else {
             return
         }
@@ -80,6 +80,12 @@ final class MeshPipeline {
                 .filter(\.isHidden)
                 .map(\.submeshID)
         )
+        let objectOverridesByID = meshInstance.objectOverrides.reduce(
+            into: [String: RenderMeshObjectOverride]()
+        ) { partialResult, objectOverride in
+            partialResult[objectOverride.objectID] = objectOverride
+        }
+        var objectDrawStates: [String: ObjectDrawState] = [:]
 
         encoder.setRenderPipelineState(pipelineState)
         encoder.setDepthStencilState(depthStencilState)
@@ -87,19 +93,47 @@ final class MeshPipeline {
         encoder.setFrontFacing(.counterClockwise)
         encoder.setVertexBuffer(meshAsset.vertexBuffer, offset: 0, index: 0)
 
-        withUnsafeBytes(of: frameUniforms) { uniformBytes in
-            guard let baseAddress = uniformBytes.baseAddress else {
-                return
+        for submesh in meshAsset.submeshes where !hiddenSubmeshIDs.contains(submesh.id) {
+            let drawState: ObjectDrawState
+            if let cachedDrawState = objectDrawStates[submesh.objectID] {
+                drawState = cachedDrawState
+            } else {
+                let objectOverride = objectOverridesByID[submesh.objectID]
+                let resolvedDrawState: ObjectDrawState
+                if objectOverride?.isHidden == true {
+                    resolvedDrawState = .hidden
+                } else if let frameUniforms = frameUniforms(
+                    for: meshInstance,
+                    objectTransform: objectOverride?.transform ?? .identity,
+                    objectPivot: meshAsset.objectPivotsByID[submesh.objectID],
+                    camera: camera,
+                    viewportSize: viewportRectPxTopLeft.size
+                ) {
+                    resolvedDrawState = .visible(frameUniforms)
+                } else {
+                    continue
+                }
+
+                objectDrawStates[submesh.objectID] = resolvedDrawState
+                drawState = resolvedDrawState
             }
 
-            encoder.setVertexBytes(
-                baseAddress,
-                length: uniformBytes.count,
-                index: 1
-            )
-        }
+            guard case .visible(let frameUniforms) = drawState else {
+                continue
+            }
 
-        for submesh in meshAsset.submeshes where !hiddenSubmeshIDs.contains(submesh.id) {
+            withUnsafeBytes(of: frameUniforms) { uniformBytes in
+                guard let baseAddress = uniformBytes.baseAddress else {
+                    return
+                }
+
+                encoder.setVertexBytes(
+                    baseAddress,
+                    length: uniformBytes.count,
+                    index: 1
+                )
+            }
+
             var materialUniforms = MeshMaterialUniforms(baseColor: submesh.baseColor)
             withUnsafeBytes(of: &materialUniforms) { uniformBytes in
                 guard let baseAddress = uniformBytes.baseAddress else {
@@ -154,6 +188,8 @@ final class MeshPipeline {
 
     private func frameUniforms(
         for meshInstance: RenderMeshInstance,
+        objectTransform: RenderTransform3D,
+        objectPivot: SIMD3<Float>?,
         camera: RenderCamera3D,
         viewportSize: CGSize
     ) -> MeshFrameUniforms? {
@@ -161,7 +197,12 @@ final class MeshPipeline {
             return nil
         }
 
-        let worldFromModel = modelMatrix(for: meshInstance.transform)
+        let worldFromAsset = modelMatrix(for: meshInstance.transform)
+        let assetFromObject = objectTransformMatrix(
+            for: objectTransform,
+            around: objectPivot ?? .zero
+        )
+        let worldFromModel = worldFromAsset * assetFromObject
         let aspect = Float(viewportSize.width / viewportSize.height)
         let clipFromWorld = projectionMatrix(for: camera, aspect: aspect) * viewMatrix(for: camera)
 
@@ -169,6 +210,15 @@ final class MeshPipeline {
             clipFromModel: clipFromWorld * worldFromModel,
             worldNormalFromModel: normalMatrix(from: worldFromModel)
         )
+    }
+
+    private func objectTransformMatrix(
+        for transform: RenderTransform3D,
+        around pivot: SIMD3<Float>
+    ) -> simd_float4x4 {
+        translationMatrix(for: pivot)
+            * modelMatrix(for: transform)
+            * translationMatrix(for: -pivot)
     }
 
     private func modelMatrix(for transform: RenderTransform3D) -> simd_float4x4 {
@@ -239,6 +289,15 @@ final class MeshPipeline {
     }
 
     private func translationMatrix(for translation: RenderVector3) -> simd_float4x4 {
+        simd_float4x4(
+            SIMD4(1, 0, 0, 0),
+            SIMD4(0, 1, 0, 0),
+            SIMD4(0, 0, 1, 0),
+            SIMD4(translation.x, translation.y, translation.z, 1)
+        )
+    }
+
+    private func translationMatrix(for translation: SIMD3<Float>) -> simd_float4x4 {
         simd_float4x4(
             SIMD4(1, 0, 0, 0),
             SIMD4(0, 1, 0, 0),

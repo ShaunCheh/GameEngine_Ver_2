@@ -93,12 +93,27 @@ struct RenderMeshSubmeshOverride: Equatable {
     var isHidden: Bool = false
 }
 
+/// Optional object-local override seam reserved for later stages such as wheel
+/// spin, front-wheel steering, detachable damage pieces, and collision-shape
+/// debugging. The renderer applies these as local transforms around imported
+/// object pivots so gameplay can evolve vehicle articulation without learning
+/// about Metal buffers or shader uniform layouts.
+struct RenderMeshObjectOverride: Equatable {
+    var objectID: String
+    var transform: RenderTransform3D = .identity
+    var isHidden: Bool = false
+}
+
 /// Scene-level reference to a build-generated mesh asset.
 /// Stage 2 intentionally ships asset IDs plus transforms instead of raw mesh
-/// data so future multi-car scenes can reuse the same imported resources.
+/// data so future multi-car scenes can reuse the same imported resources. Stage
+/// 6 keeps the instance contract generic enough for later `RacingGameEngine`
+/// work to animate wheel / suspension object hierarchies without introducing a
+/// second renderer-facing scene shape.
 struct RenderMeshInstance: Equatable {
     var assetID: RenderMeshAssetID
     var transform: RenderTransform3D = .identity
+    var objectOverrides: [RenderMeshObjectOverride] = []
     var submeshOverrides: [RenderMeshSubmeshOverride] = []
 }
 

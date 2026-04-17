@@ -27,6 +27,7 @@ final class MeshAssetStore {
         var bounds: MeshBounds
         var vertexBuffer: MTLBuffer
         var indexBuffer: MTLBuffer
+        var objectPivotsByID: [String: SIMD3<Float>]
         var submeshes: [GPUSubmesh]
     }
 
@@ -136,11 +137,25 @@ final class MeshAssetStore {
             return nil
         }
 
+        let objectPivotsByID = Dictionary(
+            uniqueKeysWithValues: runtimeAsset.objects.map { object in
+                (
+                    object.id,
+                    SIMD3(
+                        (object.bounds.min.x + object.bounds.max.x) * 0.5,
+                        (object.bounds.min.y + object.bounds.max.y) * 0.5,
+                        (object.bounds.min.z + object.bounds.max.z) * 0.5
+                    )
+                )
+            }
+        )
+
         return GPUAsset(
             assetID: assetID,
             bounds: runtimeAsset.bounds,
             vertexBuffer: vertexBuffer,
             indexBuffer: indexBuffer,
+            objectPivotsByID: objectPivotsByID,
             submeshes: submeshes
         )
     }
