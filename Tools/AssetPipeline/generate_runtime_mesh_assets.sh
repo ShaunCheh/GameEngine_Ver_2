@@ -2,8 +2,8 @@
 set -eu
 
 PROJECT_ROOT="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
-SWIFTC_BIN="${TOOLCHAIN_DIR:-}/usr/bin/swiftc"
 HOST_SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+HOST_SWIFTC_BIN="$(xcrun --sdk macosx --find swiftc)"
 IMPORTER_BIN="$(mktemp "${TMPDIR:-/tmp}/obj-mesh-importer.XXXXXX")"
 
 cleanup() {
@@ -12,11 +12,8 @@ cleanup() {
 
 trap cleanup EXIT
 
-if [ ! -x "$SWIFTC_BIN" ]; then
-    SWIFTC_BIN="$(xcrun --find swiftc)"
-fi
-
-"$SWIFTC_BIN" \
+SDKROOT="$HOST_SDKROOT" \
+"$HOST_SWIFTC_BIN" \
     -sdk "$HOST_SDKROOT" \
     "$PROJECT_ROOT/GameEngine_Ver_2/Runtime/Assets/MeshRuntimeAsset.swift" \
     "$PROJECT_ROOT/GameEngine_Ver_2/Runtime/Assets/MeshAssetManifest.swift" \

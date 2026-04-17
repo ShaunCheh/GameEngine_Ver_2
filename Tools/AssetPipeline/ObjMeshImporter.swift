@@ -193,7 +193,7 @@ private enum ObjMeshImporter {
 
         let assetFilename = "\(options.assetID).meshasset.json"
         let assetURL = options.outputDirectory.appendingPathComponent(assetFilename)
-        try writeJSON(result.asset, to: assetURL)
+        try writeAsset(result.asset, to: assetURL)
         try updateManifest(
             at: options.manifestURL,
             with: result.manifestEntry
@@ -670,10 +670,41 @@ private enum ObjMeshImporter {
         return urlComponents.dropFirst(rootComponents.count).joined(separator: "/")
     }
 
+    private static func writeAsset(_ asset: MeshRuntimeAsset, to url: URL) throws {
+        let stabilizedAsset = stabilizedAssetTimestamp(
+            for: asset,
+            existingAssetURL: url
+        )
+        try writeJSON(stabilizedAsset, to: url)
+    }
+
+    private static func stabilizedAssetTimestamp(
+        for asset: MeshRuntimeAsset,
+        existingAssetURL: URL
+    ) -> MeshRuntimeAsset {
+        guard let existingData = try? Data(contentsOf: existingAssetURL),
+              let existingAsset = try? JSONDecoder().decode(MeshRuntimeAsset.self, from: existingData) else {
+            return asset
+        }
+
+        var comparableAsset = asset
+        comparableAsset.generatedAt = existingAsset.generatedAt
+        guard comparableAsset == existingAsset else {
+            return asset
+        }
+
+        var stabilizedAsset = asset
+        stabilizedAsset.generatedAt = existingAsset.generatedAt
+        return stabilizedAsset
+    }
+
     private static func writeJSON<T: Encodable>(_ value: T, to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(value)
+        if let existingData = try? Data(contentsOf: url), existingData == data {
+            return
+        }
         try data.write(to: url, options: .atomic)
     }
 
@@ -687,12 +718,16 @@ private enum ObjMeshImporter {
             do {
                 let data = try Data(contentsOf: manifestURL)
                 var decoded = try JSONDecoder().decode(MeshAssetManifest.self, from: data)
+                let existingManifest = decoded
                 decoded.meshes.removeAll(where: { $0.assetID == entry.assetID })
                 decoded.meshes.append(entry)
                 decoded.meshes.sort(by: { $0.assetID < $1.assetID })
-                decoded.generatedAt = generatedAt
                 decoded.generatedBy = "Tools/AssetPipeline/ObjMeshImporter.swift"
-                manifest = decoded
+                decoded.generatedAt = generatedAt
+                manifest = stabilizedManifestTimestamp(
+                    for: decoded,
+                    existingManifest: existingManifest
+                )
             } catch {
                 throw ObjMeshImporterError.manifestDecodingFailed(manifestURL, error)
             }
@@ -707,6 +742,21 @@ private enum ObjMeshImporter {
         let directory = manifestURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try writeJSON(manifest, to: manifestURL)
+    }
+
+    private static func stabilizedManifestTimestamp(
+        for manifest: MeshAssetManifest,
+        existingManifest: MeshAssetManifest
+    ) -> MeshAssetManifest {
+        var comparableManifest = manifest
+        comparableManifest.generatedAt = existingManifest.generatedAt
+        guard comparableManifest == existingManifest else {
+            return manifest
+        }
+
+        var stabilizedManifest = manifest
+        stabilizedManifest.generatedAt = existingManifest.generatedAt
+        return stabilizedManifest
     }
 }
 
