@@ -80,6 +80,7 @@ final class VirtualControlsMetalPipeline {
         virtualControls: VirtualControlsState,
         presentation: PresentationState,
         colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat,
         into encoder: MTLRenderCommandEncoder
     ) {
         guard virtualControls.isEnabled,
@@ -93,17 +94,20 @@ final class VirtualControlsMetalPipeline {
 
         encoder.setViewport(viewport)
         encoder.setScissorRect(scissorRect)
+        encoder.setDepthStencilState(nil)
 
         encodeCircle(
             primitive: joystickBasePrimitive(layout: layout),
             presentation: presentation,
             colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat,
             into: encoder
         )
         encodeCircle(
             primitive: joystickKnobPrimitive(virtualControls: virtualControls, layout: layout),
             presentation: presentation,
             colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat,
             into: encoder
         )
 
@@ -113,6 +117,7 @@ final class VirtualControlsMetalPipeline {
                 primitive: buttonPrimitive(buttonLayout: buttonLayout, buttonState: buttonState),
                 presentation: presentation,
                 colorPixelFormat: colorPixelFormat,
+                depthStencilPixelFormat: depthStencilPixelFormat,
                 into: encoder
             )
             encodeGlyph(
@@ -122,6 +127,7 @@ final class VirtualControlsMetalPipeline {
                 color: glyphColor(for: buttonState),
                 presentation: presentation,
                 colorPixelFormat: colorPixelFormat,
+                depthStencilPixelFormat: depthStencilPixelFormat,
                 into: encoder
             )
         }
@@ -131,9 +137,13 @@ final class VirtualControlsMetalPipeline {
         primitive: VirtualControlCirclePrimitive,
         presentation: PresentationState,
         colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat,
         into encoder: MTLRenderCommandEncoder
     ) {
-        guard let pipelineState = circlePipelineState(for: colorPixelFormat),
+        guard let pipelineState = circlePipelineState(
+            colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat
+        ),
               let uniforms = circleUniforms(for: primitive, presentation: presentation) else {
             return
         }
@@ -176,9 +186,13 @@ final class VirtualControlsMetalPipeline {
         color: SIMD4<Float>,
         presentation: PresentationState,
         colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat,
         into encoder: MTLRenderCommandEncoder
     ) {
-        guard let pipelineState = glyphPipelineState(for: colorPixelFormat),
+        guard let pipelineState = glyphPipelineState(
+            colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat
+        ),
               let uniforms = glyphUniforms(
                   kind: kind,
                   center: center,
@@ -220,17 +234,24 @@ final class VirtualControlsMetalPipeline {
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.quadLocalPositions.count)
     }
 
-    private func circlePipelineState(for colorPixelFormat: MTLPixelFormat) -> MTLRenderPipelineState? {
-        let cacheKey = UInt(colorPixelFormat.rawValue)
+    private func circlePipelineState(
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat
+    ) -> MTLRenderPipelineState? {
+        let cacheKey = cacheKey(
+            colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat
+        )
         if let pipelineState = circlePipelineStates[cacheKey] {
             return pipelineState
         }
 
         let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.label = "VirtualControlsMetalPipeline.Circle.\(colorPixelFormat.rawValue)"
+        descriptor.label = "VirtualControlsMetalPipeline.Circle.\(colorPixelFormat.rawValue).\(depthStencilPixelFormat.rawValue)"
         descriptor.vertexFunction = circleVertexFunction
         descriptor.fragmentFunction = circleFragmentFunction
         descriptor.colorAttachments[0].pixelFormat = colorPixelFormat
+        descriptor.depthAttachmentPixelFormat = depthStencilPixelFormat
         configureAlphaBlending(for: descriptor.colorAttachments[0])
 
         do {
@@ -243,17 +264,24 @@ final class VirtualControlsMetalPipeline {
         }
     }
 
-    private func glyphPipelineState(for colorPixelFormat: MTLPixelFormat) -> MTLRenderPipelineState? {
-        let cacheKey = UInt(colorPixelFormat.rawValue)
+    private func glyphPipelineState(
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat
+    ) -> MTLRenderPipelineState? {
+        let cacheKey = cacheKey(
+            colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat
+        )
         if let pipelineState = glyphPipelineStates[cacheKey] {
             return pipelineState
         }
 
         let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.label = "VirtualControlsMetalPipeline.Glyph.\(colorPixelFormat.rawValue)"
+        descriptor.label = "VirtualControlsMetalPipeline.Glyph.\(colorPixelFormat.rawValue).\(depthStencilPixelFormat.rawValue)"
         descriptor.vertexFunction = glyphVertexFunction
         descriptor.fragmentFunction = glyphFragmentFunction
         descriptor.colorAttachments[0].pixelFormat = colorPixelFormat
+        descriptor.depthAttachmentPixelFormat = depthStencilPixelFormat
         configureAlphaBlending(for: descriptor.colorAttachments[0])
 
         do {
@@ -264,6 +292,13 @@ final class VirtualControlsMetalPipeline {
             assertionFailure("VirtualControlsMetalPipeline failed to create glyph pipeline state: \(error)")
             return nil
         }
+    }
+
+    private func cacheKey(
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat
+    ) -> UInt {
+        (UInt(colorPixelFormat.rawValue) << 32) | UInt(depthStencilPixelFormat.rawValue)
     }
 
     private func configureAlphaBlending(for attachment: MTLRenderPipelineColorAttachmentDescriptor?) {

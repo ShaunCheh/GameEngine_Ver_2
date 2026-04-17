@@ -39,15 +39,20 @@ final class TrianglePipeline {
         triangle: RenderTrianglePrimitive,
         viewportRectPxTopLeft: CGRect,
         colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat,
         into encoder: MTLRenderCommandEncoder
     ) {
         guard triangle.vertices.count == 3,
-              let pipelineState = pipelineState(for: colorPixelFormat),
+              let pipelineState = pipelineState(
+                  colorPixelFormat: colorPixelFormat,
+                  depthStencilPixelFormat: depthStencilPixelFormat
+              ),
               let uniforms = uniforms(for: triangle, viewportSize: viewportRectPxTopLeft.size) else {
             return
         }
 
         encoder.setRenderPipelineState(pipelineState)
+        encoder.setDepthStencilState(nil)
 
         triangle.vertices.withUnsafeBufferPointer { vertexBuffer in
             guard let baseAddress = vertexBuffer.baseAddress else {
@@ -76,17 +81,24 @@ final class TrianglePipeline {
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: triangle.vertices.count)
     }
 
-    private func pipelineState(for colorPixelFormat: MTLPixelFormat) -> MTLRenderPipelineState? {
-        let cacheKey = UInt(colorPixelFormat.rawValue)
+    private func pipelineState(
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat
+    ) -> MTLRenderPipelineState? {
+        let cacheKey = cacheKey(
+            colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat
+        )
         if let pipelineState = pipelineStates[cacheKey] {
             return pipelineState
         }
 
         let pipelineDescriptor = MTLRenderPipelineDescriptor()
-        pipelineDescriptor.label = "TrianglePipeline.\(colorPixelFormat.rawValue)"
+        pipelineDescriptor.label = "TrianglePipeline.\(colorPixelFormat.rawValue).\(depthStencilPixelFormat.rawValue)"
         pipelineDescriptor.vertexFunction = vertexFunction
         pipelineDescriptor.fragmentFunction = fragmentFunction
         pipelineDescriptor.colorAttachments[0].pixelFormat = colorPixelFormat
+        pipelineDescriptor.depthAttachmentPixelFormat = depthStencilPixelFormat
 
         do {
             let pipelineState = try device.makeRenderPipelineState(descriptor: pipelineDescriptor)
@@ -96,6 +108,13 @@ final class TrianglePipeline {
             assertionFailure("TrianglePipeline failed to create a render pipeline state: \(error)")
             return nil
         }
+    }
+
+    private func cacheKey(
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat
+    ) -> UInt {
+        (UInt(colorPixelFormat.rawValue) << 32) | UInt(depthStencilPixelFormat.rawValue)
     }
 
     private func uniforms(

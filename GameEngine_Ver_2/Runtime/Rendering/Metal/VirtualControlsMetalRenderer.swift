@@ -48,6 +48,7 @@ final class VirtualControlsMetalRenderer: MetalComposableRenderer {
             virtualControls: pendingFrame.virtualControls,
             presentation: envelope.presentation,
             colorPixelFormat: envelope.colorPixelFormat,
+            depthStencilPixelFormat: envelope.depthStencilPixelFormat,
             into: encoder
         )
     }

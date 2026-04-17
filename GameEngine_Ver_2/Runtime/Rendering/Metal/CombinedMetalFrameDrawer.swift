@@ -14,11 +14,19 @@ final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRenderer
         var viewportLayout: ViewportLayout
     }
 
+    private struct CachedDepthAttachment {
+        var texture: MTLTexture
+        var width: Int
+        var height: Int
+        var pixelFormat: MTLPixelFormat
+    }
+
     private weak var drawScheduler: (any MetalDrawScheduling)?
     private let metalContext: MetalContext
     private let sceneRenderer: SceneMetalRenderer
     private let overlayRenderers: [any MetalComposableRenderer]
     private var pendingFrame: PendingCombinedMetalFrame?
+    private var cachedDepthAttachment: CachedDepthAttachment?
 
     init?(
         deviceProvider: any MetalDeviceProviding,
@@ -74,8 +82,9 @@ final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRenderer
     /// The caller must pass a fresh MetalRenderTarget that belongs to the
     /// current host-managed draw pass; this method must never fetch its own
     /// drawable or reuse a previously presented one. Additional racing-engine
-    /// passes should be scheduled inside this host-owned submission path rather
-    /// than introducing a second presenter elsewhere in the stack.
+    /// passes, including depth-backed scene work, should be scheduled inside
+    /// this host-owned submission path rather than introducing a second
+    /// presenter or a parallel off-contract onscreen pass elsewhere in the stack.
     func drawPendingFrame(to renderTarget: MetalRenderTarget) {
         guard let pendingFrame else {
             return
@@ -107,6 +116,14 @@ final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRenderer
             alpha: clearColor.alpha
         )
 
+        guard configureDepthAttachment(
+            on: renderPassDescriptor,
+            renderTarget: renderTarget,
+            drawablePixelSize: drawablePixelSize
+        ) else {
+            return
+        }
+
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor) else {
             return
         }
@@ -117,7 +134,8 @@ final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRenderer
             presentation: pendingFrame.presentation,
             viewportLayout: pendingFrame.viewportLayout,
             drawablePixelSize: drawablePixelSize,
-            colorPixelFormat: renderTarget.colorPixelFormat
+            colorPixelFormat: renderTarget.colorPixelFormat,
+            depthStencilPixelFormat: renderTarget.depthStencilPixelFormat
         )
         sceneRenderer.encodePendingFrame(
             matching: envelope,
@@ -156,6 +174,77 @@ final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRenderer
 
     private func matchesDrawableSize(expected: CGSize, actual: CGSize) -> Bool {
         abs(expected.width - actual.width) < 0.5 && abs(expected.height - actual.height) < 0.5
+    }
+
+    private func configureDepthAttachment(
+        on renderPassDescriptor: MTLRenderPassDescriptor,
+        renderTarget: MetalRenderTarget,
+        drawablePixelSize: CGSize
+    ) -> Bool {
+        let depthStencilPixelFormat = renderTarget.depthStencilPixelFormat
+        guard depthStencilPixelFormat != .invalid else {
+            renderPassDescriptor.depthAttachment.texture = nil
+            return true
+        }
+
+        let width = Int(max(drawablePixelSize.width.rounded(.down), 0))
+        let height = Int(max(drawablePixelSize.height.rounded(.down), 0))
+        guard width > 0, height > 0 else {
+            return false
+        }
+
+        if renderPassDescriptor.depthAttachment.texture == nil {
+            guard let depthTexture = makeOrReuseDepthTexture(
+                width: width,
+                height: height,
+                pixelFormat: depthStencilPixelFormat
+            ) else {
+                return false
+            }
+            renderPassDescriptor.depthAttachment.texture = depthTexture
+        }
+
+        renderPassDescriptor.depthAttachment.loadAction = .clear
+        renderPassDescriptor.depthAttachment.storeAction = .dontCare
+        renderPassDescriptor.depthAttachment.clearDepth = 1
+        return true
+    }
+
+    private func makeOrReuseDepthTexture(
+        width: Int,
+        height: Int,
+        pixelFormat: MTLPixelFormat
+    ) -> MTLTexture? {
+        if let cachedDepthAttachment,
+           cachedDepthAttachment.width == width,
+           cachedDepthAttachment.height == height,
+           cachedDepthAttachment.pixelFormat == pixelFormat {
+            return cachedDepthAttachment.texture
+        }
+
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: pixelFormat,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        descriptor.usage = [.renderTarget]
+        descriptor.storageMode = .private
+        descriptor.sampleCount = 1
+
+        guard let texture = metalContext.device.makeTexture(descriptor: descriptor) else {
+            assertionFailure("CombinedMetalFrameDrawer failed to create a depth attachment")
+            return nil
+        }
+
+        texture.label = "CombinedMetalFrameDrawer.Depth.\(width)x\(height).\(pixelFormat.rawValue)"
+        cachedDepthAttachment = CachedDepthAttachment(
+            texture: texture,
+            width: width,
+            height: height,
+            pixelFormat: pixelFormat
+        )
+        return texture
     }
 
     private func logCachedFrame(

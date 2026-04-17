@@ -57,6 +57,8 @@ final class iOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Metal
         enableSetNeedsDisplay = true
         isPaused = true
         colorPixelFormat = .bgra8Unorm_srgb
+        depthStencilPixelFormat = .depth32Float
+        clearDepth = 1
     }
 
     func activateInputFocus() {
@@ -156,7 +158,8 @@ final class iOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Metal
         return MetalRenderTarget(
             renderPassDescriptor: currentRenderPassDescriptor,
             drawable: currentDrawable,
-            colorPixelFormat: colorPixelFormat
+            colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat
         )
     }
 

@@ -4,11 +4,11 @@ import Metal
 
 @MainActor
 /// Encodes scene content into the host-owned main pass without ever owning
-/// drawables or presentation. Stage 0 keeps the implementation on the triangle
-/// demo to lock the boundary; later stages replace the encode backend with a
-/// mesh/track path while preserving the same pending-frame and encode-only seam.
-/// When that happens, missing authored materials must fall back to engine
-/// defaults so geometry visibility never depends on optional `.mtl` data.
+/// drawables or presentation. Stage 3 upgrades the primary path to indexed mesh
+/// rendering plus depth, but the renderer still stays an encode-only seam so
+/// host views keep sole ownership of drawables and `present`. Missing authored
+/// materials continue to fall back to engine defaults through `MeshAssetStore`
+/// instead of turning visibility into a bundle-authoring concern.
 final class SceneMetalRenderer: MetalComposableRenderer {
     private struct PendingSceneMetalFrame {
         var frameIndex: UInt64
@@ -16,14 +16,23 @@ final class SceneMetalRenderer: MetalComposableRenderer {
     }
 
     private let trianglePipeline: TrianglePipeline
+    private let meshPipeline: MeshPipeline
+    private let meshAssetStore: MeshAssetStore
     private var pendingFrame: PendingSceneMetalFrame?
 
     init?(device: MTLDevice) {
-        guard let trianglePipeline = TrianglePipeline(device: device) else {
+        guard let trianglePipeline = TrianglePipeline(device: device),
+              let meshPipeline = MeshPipeline(device: device) else {
             return nil
         }
 
         self.trianglePipeline = trianglePipeline
+        self.meshPipeline = meshPipeline
+        let assetCatalogResult: Result<MeshAssetCatalog, Error> = Result { try MeshAssetCatalog() }
+        self.meshAssetStore = MeshAssetStore(
+            device: device,
+            assetCatalogResult: assetCatalogResult
+        )
     }
 
     func renderFrame(_ context: RuntimeFrameContext) {
@@ -31,6 +40,10 @@ final class SceneMetalRenderer: MetalComposableRenderer {
             frameIndex: context.frameIndex,
             renderFrameSnapshot: context.renderFrameSnapshot
         )
+
+        if let renderFrameSnapshot = context.renderFrameSnapshot {
+            prepareAssets(for: renderFrameSnapshot)
+        }
     }
 
     func invalidatePendingFrame() {
@@ -41,14 +54,12 @@ final class SceneMetalRenderer: MetalComposableRenderer {
         matching envelope: CombinedMetalFrameEnvelope,
         into encoder: MTLRenderCommandEncoder
     ) {
-        // Keep the actual scene data lookup here so future mesh rendering still
-        // consumes only immutable frame snapshots plus asset-store state.
-        // Stage 2 already introduces `camera + meshInstances` on the snapshot,
-        // but this renderer intentionally stays on the legacy triangle fallback
-        // until the dedicated mesh pipeline lands in Stage 3.
+        // Scene encode still consumes only immutable frame snapshots plus
+        // renderer-owned GPU resources. That boundary lets future multi-car,
+        // track, and extra-pass work expand inside the renderer stack without
+        // giving gameplay or host views direct access to Metal draw state.
         guard let pendingFrame,
               pendingFrame.frameIndex == envelope.frameIndex,
-              let triangle = pendingFrame.renderFrameSnapshot?.triangle,
               let sceneViewport = sceneViewport(in: envelope.viewportLayout),
               let clippedViewportRect = clippedViewportRect(
                   rectPxTopLeft: sceneViewport.rectPxTopLeft,
@@ -61,10 +72,30 @@ final class SceneMetalRenderer: MetalComposableRenderer {
 
         encoder.setViewport(metalViewport)
         encoder.setScissorRect(scissorRect)
+
+        if let renderFrameSnapshot = pendingFrame.renderFrameSnapshot,
+           let camera = renderFrameSnapshot.camera,
+           !renderFrameSnapshot.meshInstances.isEmpty {
+            encodeMeshScene(
+                renderFrameSnapshot: renderFrameSnapshot,
+                camera: camera,
+                viewportRectPxTopLeft: clippedViewportRect,
+                colorPixelFormat: envelope.colorPixelFormat,
+                depthStencilPixelFormat: envelope.depthStencilPixelFormat,
+                into: encoder
+            )
+            return
+        }
+
+        guard let triangle = pendingFrame.renderFrameSnapshot?.triangle else {
+            return
+        }
+
         trianglePipeline.encode(
             triangle: triangle,
             viewportRectPxTopLeft: clippedViewportRect,
             colorPixelFormat: envelope.colorPixelFormat,
+            depthStencilPixelFormat: envelope.depthStencilPixelFormat,
             into: encoder
         )
     }
@@ -126,5 +157,40 @@ final class SceneMetalRenderer: MetalComposableRenderer {
 
     private func sceneViewport(in viewportLayout: ViewportLayout) -> ViewportDescriptor? {
         viewportLayout.viewport(for: .gameplay) ?? viewportLayout.mainViewport
+    }
+
+    private func prepareAssets(for renderFrameSnapshot: RenderFrameSnapshot) {
+        for meshInstance in renderFrameSnapshot.meshInstances {
+            meshAssetStore.prepareAsset(id: meshInstance.assetID)
+        }
+    }
+
+    /// Mesh scene encoding stays separate from frame scheduling and present so
+    /// the same renderer can later absorb more mesh instances, track geometry,
+    /// shadows, or additional scene passes without changing runtime-facing frame
+    /// contracts or host-owned presentation rules.
+    private func encodeMeshScene(
+        renderFrameSnapshot: RenderFrameSnapshot,
+        camera: RenderCamera3D,
+        viewportRectPxTopLeft: CGRect,
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat,
+        into encoder: MTLRenderCommandEncoder
+    ) {
+        for meshInstance in renderFrameSnapshot.meshInstances {
+            guard let meshAsset = meshAssetStore.asset(for: meshInstance.assetID) else {
+                continue
+            }
+
+            meshPipeline.encode(
+                meshAsset: meshAsset,
+                meshInstance: meshInstance,
+                camera: camera,
+                viewportRectPxTopLeft: viewportRectPxTopLeft,
+                colorPixelFormat: colorPixelFormat,
+                depthStencilPixelFormat: depthStencilPixelFormat,
+                into: encoder
+            )
+        }
     }
 }

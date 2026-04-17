@@ -59,6 +59,8 @@ final class macOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Met
         enableSetNeedsDisplay = true
         isPaused = true
         colorPixelFormat = .bgra8Unorm_srgb
+        depthStencilPixelFormat = .depth32Float
+        clearDepth = 1
         clearColor = MTLClearColor(
             red: 0.11,
             green: 0.11,
@@ -182,7 +184,8 @@ final class macOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Met
         return MetalRenderTarget(
             renderPassDescriptor: currentRenderPassDescriptor,
             drawable: currentDrawable,
-            colorPixelFormat: colorPixelFormat
+            colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat
         )
     }
 

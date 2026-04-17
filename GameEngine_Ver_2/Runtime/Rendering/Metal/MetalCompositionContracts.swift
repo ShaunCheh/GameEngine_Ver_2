@@ -11,6 +11,7 @@ struct CombinedMetalFrameEnvelope {
     var viewportLayout: ViewportLayout
     var drawablePixelSize: CGSize
     var colorPixelFormat: MTLPixelFormat
+    var depthStencilPixelFormat: MTLPixelFormat
 }
 
 @MainActor
