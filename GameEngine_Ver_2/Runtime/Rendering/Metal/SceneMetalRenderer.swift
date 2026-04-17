@@ -43,6 +43,9 @@ final class SceneMetalRenderer: MetalComposableRenderer {
     ) {
         // Keep the actual scene data lookup here so future mesh rendering still
         // consumes only immutable frame snapshots plus asset-store state.
+        // Stage 2 already introduces `camera + meshInstances` on the snapshot,
+        // but this renderer intentionally stays on the legacy triangle fallback
+        // until the dedicated mesh pipeline lands in Stage 3.
         guard let pendingFrame,
               pendingFrame.frameIndex == envelope.frameIndex,
               let triangle = pendingFrame.renderFrameSnapshot?.triangle,

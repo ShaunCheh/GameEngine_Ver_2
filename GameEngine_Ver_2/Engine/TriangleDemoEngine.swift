@@ -5,6 +5,8 @@ import Foundation
 /// Stage 0 keeps it around as a known-good reference, but future car preview
 /// and full racing gameplay should move into dedicated engines that still
 /// publish their scene data through `RenderableEngineCore`.
+/// Stage 2 leaves this type in place only as a compatibility fallback until the
+/// mesh scene path replaces the legacy triangle renderer.
 final class TriangleDemoEngine: RenderableEngineCore, VirtualControlsAwareEngineCore {
     private let clearColor: RenderClearColor
     private let triangleVertices: [RenderTriangleVertex]
@@ -40,6 +42,8 @@ final class TriangleDemoEngine: RenderableEngineCore, VirtualControlsAwareEngine
     func currentRenderFrameSnapshot() -> RenderFrameSnapshot {
         RenderFrameSnapshot(
             clearColor: clearColor,
+            camera: nil,
+            meshInstances: [],
             triangle: RenderTrianglePrimitive(
                 vertices: triangleVertices,
                 transform: RenderTransform2D(rotationRadians: rotationRadians),

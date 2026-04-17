@@ -19,6 +19,89 @@ struct RenderClearColor: Equatable {
     static let black = RenderClearColor(red: 0, green: 0, blue: 0, alpha: 1)
 }
 
+/// Lightweight 3D vector used by the render snapshot contract.
+/// Stage 2 keeps the scene description renderer-agnostic so later Metal work
+/// can evolve without forcing gameplay code to traffic in engine internals.
+struct RenderVector3: Equatable {
+    var x: Float
+    var y: Float
+    var z: Float
+
+    static let zero = RenderVector3(x: 0, y: 0, z: 0)
+    static let one = RenderVector3(x: 1, y: 1, z: 1)
+    static let unitY = RenderVector3(x: 0, y: 1, z: 0)
+
+    static func + (lhs: RenderVector3, rhs: RenderVector3) -> RenderVector3 {
+        RenderVector3(
+            x: lhs.x + rhs.x,
+            y: lhs.y + rhs.y,
+            z: lhs.z + rhs.z
+        )
+    }
+
+    static func - (lhs: RenderVector3, rhs: RenderVector3) -> RenderVector3 {
+        RenderVector3(
+            x: lhs.x - rhs.x,
+            y: lhs.y - rhs.y,
+            z: lhs.z - rhs.z
+        )
+    }
+}
+
+/// Expresses scene-instance placement without binding the engine to Metal math
+/// types. Future vehicle, track, and replay actors should keep publishing world
+/// placement through this contract rather than through renderer-owned buffers.
+struct RenderTransform3D: Equatable {
+    var translation: RenderVector3 = .zero
+    var rotationEulerRadians: RenderVector3 = .zero
+    var scale: RenderVector3 = .one
+
+    static let identity = RenderTransform3D()
+}
+
+/// Minimal camera description for the first 3D scene contract.
+/// It is intentionally "look-at" based so preview and racing engines can share
+/// a stable snapshot shape before the Metal renderer grows a full camera stack.
+struct RenderCamera3D: Equatable {
+    var position: RenderVector3
+    var target: RenderVector3
+    var up: RenderVector3 = .unitY
+    var verticalFieldOfViewRadians: Float = .pi / 4
+    var nearZ: Float = 0.1
+    var farZ: Float = 100
+}
+
+/// Stable runtime-facing identifier for build-generated mesh assets.
+/// The renderer resolves this ID through the asset catalog instead of reading
+/// authoring formats such as OBJ directly at frame time.
+struct RenderMeshAssetID: RawRepresentable, Equatable, Hashable {
+    var rawValue: String
+
+    init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    static let lowPolyCar1 = RenderMeshAssetID(rawValue: "low_poly_car_1")
+}
+
+/// Optional per-instance override seam reserved for later stages such as wheel
+/// masking, damage states, and material tweaks. Stage 2 keeps it small but
+/// plants the correct contract now so the full racing engine does not need a
+/// second scene description type later.
+struct RenderMeshSubmeshOverride: Equatable {
+    var submeshID: String
+    var isHidden: Bool = false
+}
+
+/// Scene-level reference to a build-generated mesh asset.
+/// Stage 2 intentionally ships asset IDs plus transforms instead of raw mesh
+/// data so future multi-car scenes can reuse the same imported resources.
+struct RenderMeshInstance: Equatable {
+    var assetID: RenderMeshAssetID
+    var transform: RenderTransform3D = .identity
+    var submeshOverrides: [RenderMeshSubmeshOverride] = []
+}
+
 struct RenderTriangleVertex: Equatable {
     var x: Float
     var y: Float
@@ -57,13 +140,24 @@ struct RenderTrianglePrimitive: Equatable {
 }
 
 /// Immutable scene data handed from the engine to renderers after simulation
-/// has completed for the frame. Stage 0 still carries only the triangle demo,
-/// but this boundary is intentionally the place that later expands to camera,
-/// car, track, and HUD-facing scene data for the full racing engine.
+/// has completed for the frame. Stage 2 upgrades this seam to carry a formal
+/// 3D scene contract while retaining a temporary triangle fallback so the
+/// pre-mesh renderer path can keep compiling until Stage 3 replaces it.
 struct RenderFrameSnapshot: Equatable {
     var clearColor: RenderClearColor = .black
-    /// Temporary demo primitive used to validate the runtime-to-renderer seam.
-    /// Future stages replace this with richer 3D scene content instead of
-    /// growing `TriangleDemoEngine` into a permanent gameplay renderer.
+
+    /// Primary scene camera for mesh-based rendering paths.
+    /// Preview and racing engines should publish their camera state here so the
+    /// renderer can evolve independently from gameplay simulation.
+    var camera: RenderCamera3D? = nil
+
+    /// Imported mesh instances that should appear in the scene this frame.
+    /// The snapshot carries only asset IDs and transforms; actual GPU resources
+    /// remain renderer-owned and come from the asset catalog / asset store path.
+    var meshInstances: [RenderMeshInstance] = []
+
+    /// Legacy compatibility fallback consumed by the current triangle pipeline.
+    /// Stage 3 removes this from the active rendering path once mesh rendering
+    /// is live, but it stays for now to avoid breaking the known-good demo.
     var triangle: RenderTrianglePrimitive? = nil
 }

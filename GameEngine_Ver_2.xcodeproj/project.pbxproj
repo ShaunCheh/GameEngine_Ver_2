@@ -52,6 +52,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 28BA88FF2F876005004BBBD4 /* Build configuration list for PBXNativeTarget "GameEngine_Ver_2" */;
 			buildPhases = (
+				A1B2C3D42F00100100AA1101 /* Generate Runtime Mesh Assets */,
 				28BA88F02F876004004BBBD4 /* Sources */,
 				28BA88F12F876004004BBBD4 /* Frameworks */,
 				28BA88F22F876004004BBBD4 /* Resources */,
@@ -113,6 +114,35 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A1B2C3D42F00100100AA1101 /* Generate Runtime Mesh Assets */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(PROJECT_DIR)/GameEngine_Ver_2/Assets/LowPolyCar1.obj",
+				"$(PROJECT_DIR)/GameEngine_Ver_2/Runtime/Assets/MeshRuntimeAsset.swift",
+				"$(PROJECT_DIR)/GameEngine_Ver_2/Runtime/Assets/MeshAssetManifest.swift",
+				"$(PROJECT_DIR)/Tools/AssetPipeline/ObjMeshImporter.swift",
+				"$(PROJECT_DIR)/Tools/AssetPipeline/generate_runtime_mesh_assets.sh",
+			);
+			name = "Generate Runtime Mesh Assets";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(PROJECT_DIR)/GameEngine_Ver_2/Assets/RuntimeMeshes/low_poly_car_1.meshasset.json",
+				"$(PROJECT_DIR)/GameEngine_Ver_2/Assets/RuntimeMeshes/mesh_manifest.json",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "sh \"$PROJECT_DIR/Tools/AssetPipeline/generate_runtime_mesh_assets.sh\" \"$PROJECT_DIR\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		28BA88F02F876004004BBBD4 /* Sources */ = {

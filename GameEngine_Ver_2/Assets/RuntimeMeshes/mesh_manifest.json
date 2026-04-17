@@ -1,0 +1,34 @@
+{
+  "formatVersion" : 1,
+  "generatedAt" : "2026-04-17T06:46:09Z",
+  "generatedBy" : "Tools/AssetPipeline/ObjMeshImporter.swift",
+  "meshes" : [
+    {
+      "assetID" : "low_poly_car_1",
+      "bounds" : {
+        "max" : {
+          "x" : 2.091135,
+          "y" : 1.30136,
+          "z" : 0.984043
+        },
+        "min" : {
+          "x" : -1.867885,
+          "y" : 0,
+          "z" : -0.984044
+        }
+      },
+      "displayName" : "Low Poly Car 1",
+      "objectIDs" : [
+        "car2",
+        "whell_003",
+        "whell_002",
+        "whell_001",
+        "whell"
+      ],
+      "preferredSubdirectory" : "Assets/RuntimeMeshes",
+      "resourceBasename" : "low_poly_car_1.meshasset",
+      "resourceExtension" : "json",
+      "sourceRelativePath" : "GameEngine_Ver_2/Assets/LowPolyCar1.obj"
+    }
+  ]
+}
