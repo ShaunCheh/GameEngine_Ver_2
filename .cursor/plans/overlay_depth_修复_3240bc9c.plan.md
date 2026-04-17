@@ -4,13 +4,13 @@ overview: 在不改动单主 pass / 单 present 架构的前提下，修复 iOS 
 todos:
   - id: overlay-depth-state
     content: 为 VirtualControlsMetalPipeline 设计并接入显式的 no-depth-write overlay state，替换 nil depthStencilState
-    status: pending
+    status: completed
   - id: triangle-depth-state
     content: 让 TrianglePipeline 采用相同的显式 depth-state 合同，补齐 triangle fallback 的同类隐患
-    status: pending
+    status: completed
   - id: depth-regression-verify
     content: 针对 iOS 当前路径、triangle fallback 与 macOS 共享路径制定并执行回归验证
-    status: pending
+    status: completed
 isProject: false
 ---
 

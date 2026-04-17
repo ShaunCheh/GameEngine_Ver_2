@@ -56,6 +56,7 @@ final class VirtualControlsMetalPipeline {
     private let circleFragmentFunction: MTLFunction
     private let glyphVertexFunction: MTLFunction
     private let glyphFragmentFunction: MTLFunction
+    private let overlayDepthStencilState: MTLDepthStencilState
     private var circlePipelineStates: [UInt: MTLRenderPipelineState] = [:]
     private var glyphPipelineStates: [UInt: MTLRenderPipelineState] = [:]
 
@@ -64,8 +65,9 @@ final class VirtualControlsMetalPipeline {
               let circleVertexFunction = library.makeFunction(name: ShaderFunctionName.circleVertex),
               let circleFragmentFunction = library.makeFunction(name: ShaderFunctionName.circleFragment),
               let glyphVertexFunction = library.makeFunction(name: ShaderFunctionName.glyphVertex),
-              let glyphFragmentFunction = library.makeFunction(name: ShaderFunctionName.glyphFragment) else {
-            assertionFailure("VirtualControlsMetalPipeline requires VirtualControls.metal to be compiled into the default Metal library")
+              let glyphFragmentFunction = library.makeFunction(name: ShaderFunctionName.glyphFragment),
+              let overlayDepthStencilState = Self.makeOverlayDepthStencilState(device: device) else {
+            assertionFailure("VirtualControlsMetalPipeline requires VirtualControls.metal and an overlay depth state to be available")
             return nil
         }
 
@@ -74,6 +76,7 @@ final class VirtualControlsMetalPipeline {
         self.circleFragmentFunction = circleFragmentFunction
         self.glyphVertexFunction = glyphVertexFunction
         self.glyphFragmentFunction = glyphFragmentFunction
+        self.overlayDepthStencilState = overlayDepthStencilState
     }
 
     func encode(
@@ -94,7 +97,8 @@ final class VirtualControlsMetalPipeline {
 
         encoder.setViewport(viewport)
         encoder.setScissorRect(scissorRect)
-        encoder.setDepthStencilState(nil)
+        // Keep the controls above the 3D scene without writing or testing depth.
+        encoder.setDepthStencilState(overlayDepthStencilState)
 
         encodeCircle(
             primitive: joystickBasePrimitive(layout: layout),
@@ -299,6 +303,14 @@ final class VirtualControlsMetalPipeline {
         depthStencilPixelFormat: MTLPixelFormat
     ) -> UInt {
         (UInt(colorPixelFormat.rawValue) << 32) | UInt(depthStencilPixelFormat.rawValue)
+    }
+
+    private static func makeOverlayDepthStencilState(device: MTLDevice) -> MTLDepthStencilState? {
+        let descriptor = MTLDepthStencilDescriptor()
+        descriptor.label = "VirtualControlsMetalPipeline.OverlayDepth"
+        descriptor.depthCompareFunction = .always
+        descriptor.isDepthWriteEnabled = false
+        return device.makeDepthStencilState(descriptor: descriptor)
     }
 
     private func configureAlphaBlending(for attachment: MTLRenderPipelineColorAttachmentDescriptor?) {

@@ -20,19 +20,22 @@ final class TrianglePipeline {
     private let device: MTLDevice
     private let vertexFunction: MTLFunction
     private let fragmentFunction: MTLFunction
+    private let overlayDepthStencilState: MTLDepthStencilState
     private var pipelineStates: [UInt: MTLRenderPipelineState] = [:]
 
     init?(device: MTLDevice) {
         guard let library = device.makeDefaultLibrary(),
               let vertexFunction = library.makeFunction(name: ShaderFunctionName.vertex),
-              let fragmentFunction = library.makeFunction(name: ShaderFunctionName.fragment) else {
-            assertionFailure("TrianglePipeline requires Triangle.metal to be compiled into the default Metal library")
+              let fragmentFunction = library.makeFunction(name: ShaderFunctionName.fragment),
+              let overlayDepthStencilState = Self.makeOverlayDepthStencilState(device: device) else {
+            assertionFailure("TrianglePipeline requires Triangle.metal and an overlay depth state to be available")
             return nil
         }
 
         self.device = device
         self.vertexFunction = vertexFunction
         self.fragmentFunction = fragmentFunction
+        self.overlayDepthStencilState = overlayDepthStencilState
     }
 
     func encode(
@@ -52,7 +55,8 @@ final class TrianglePipeline {
         }
 
         encoder.setRenderPipelineState(pipelineState)
-        encoder.setDepthStencilState(nil)
+        // Keep the 2D fallback isolated from scene depth while sharing the pass.
+        encoder.setDepthStencilState(overlayDepthStencilState)
 
         triangle.vertices.withUnsafeBufferPointer { vertexBuffer in
             guard let baseAddress = vertexBuffer.baseAddress else {
@@ -115,6 +119,14 @@ final class TrianglePipeline {
         depthStencilPixelFormat: MTLPixelFormat
     ) -> UInt {
         (UInt(colorPixelFormat.rawValue) << 32) | UInt(depthStencilPixelFormat.rawValue)
+    }
+
+    private static func makeOverlayDepthStencilState(device: MTLDevice) -> MTLDepthStencilState? {
+        let descriptor = MTLDepthStencilDescriptor()
+        descriptor.label = "TrianglePipeline.OverlayDepth"
+        descriptor.depthCompareFunction = .always
+        descriptor.isDepthWriteEnabled = false
+        return device.makeDepthStencilState(descriptor: descriptor)
     }
 
     private func uniforms(
