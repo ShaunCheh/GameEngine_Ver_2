@@ -8,6 +8,9 @@
 #if os(iOS)
 import UIKit
 
+/// iOS reuses the same runtime and Metal submission chain while also hosting
+/// virtual controls. The first car-model milestone lands on the macOS
+/// single-surface path before this split-viewport assembly adopts it.
 final class iOSViewController: UIViewController {
     private let virtualControlsRenderMode: iOSVirtualControlsRenderMode
     private let splitViewportConfiguration: SplitVerticalViewportConfiguration

@@ -228,6 +228,9 @@ final class GameRuntime {
         )
         lastLoggedPresentation = presentation
         updateEngine(with: frameContext)
+        // Preserve the simulation -> snapshot -> renderer handoff order.
+        // Future racing systems still live behind the engine boundary, then
+        // publish immutable render data here for the renderer chain to consume.
         frameContext.renderFrameSnapshot = currentRenderFrameSnapshot()
         dispatchFrameRenderers(frameContext)
     }

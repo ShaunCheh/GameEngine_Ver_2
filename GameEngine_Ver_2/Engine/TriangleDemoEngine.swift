@@ -1,6 +1,10 @@
 import Foundation
 
 @MainActor
+/// Temporary demo engine that proves the runtime-to-renderer handoff.
+/// Stage 0 keeps it around as a known-good reference, but future car preview
+/// and full racing gameplay should move into dedicated engines that still
+/// publish their scene data through `RenderableEngineCore`.
 final class TriangleDemoEngine: RenderableEngineCore, VirtualControlsAwareEngineCore {
     private let clearColor: RenderClearColor
     private let triangleVertices: [RenderTriangleVertex]

@@ -8,6 +8,9 @@
 #if os(macOS)
 import AppKit
 
+/// The macOS single-surface assembly is the first validation path for the
+/// upcoming car-model milestone. Keep this controller focused on wiring the
+/// runtime, host view, and renderer chain rather than growing gameplay logic.
 final class macOSViewController: NSViewController {
     private let engineCore = TriangleDemoEngine()
     private let frameDriver = macOSDisplayLinkFrameDriver()

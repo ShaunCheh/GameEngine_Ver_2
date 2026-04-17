@@ -129,7 +129,9 @@ final class iOSGameView: MTKView, MTKViewDelegate, RenderSurfaceProviding, Metal
 
     /// This is the only legal onscreen drawable consumption entry point.
     /// Drawables and render pass descriptors must be acquired here so the host
-    /// view, not runtime code, owns `MTKView`'s presentation lifecycle.
+    /// view, not runtime code, owns `MTKView`'s presentation lifecycle. Future
+    /// car preview, track, HUD, and virtual-controls composition still need to
+    /// converge on this host-owned draw callback.
     func draw(in view: MTKView) {
         drawEntrySequence += 1
         logRenderEvent(kind: "drawIn", sequence: drawEntrySequence, view: view)

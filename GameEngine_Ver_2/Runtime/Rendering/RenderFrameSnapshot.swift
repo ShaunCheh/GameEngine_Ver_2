@@ -56,7 +56,14 @@ struct RenderTrianglePrimitive: Equatable {
     )
 }
 
+/// Immutable scene data handed from the engine to renderers after simulation
+/// has completed for the frame. Stage 0 still carries only the triangle demo,
+/// but this boundary is intentionally the place that later expands to camera,
+/// car, track, and HUD-facing scene data for the full racing engine.
 struct RenderFrameSnapshot: Equatable {
     var clearColor: RenderClearColor = .black
+    /// Temporary demo primitive used to validate the runtime-to-renderer seam.
+    /// Future stages replace this with richer 3D scene content instead of
+    /// growing `TriangleDemoEngine` into a permanent gameplay renderer.
     var triangle: RenderTrianglePrimitive? = nil
 }

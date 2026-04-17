@@ -3,6 +3,12 @@ import Foundation
 import Metal
 
 @MainActor
+/// Encodes scene content into the host-owned main pass without ever owning
+/// drawables or presentation. Stage 0 keeps the implementation on the triangle
+/// demo to lock the boundary; later stages replace the encode backend with a
+/// mesh/track path while preserving the same pending-frame and encode-only seam.
+/// When that happens, missing authored materials must fall back to engine
+/// defaults so geometry visibility never depends on optional `.mtl` data.
 final class SceneMetalRenderer: MetalComposableRenderer {
     private struct PendingSceneMetalFrame {
         var frameIndex: UInt64
@@ -35,6 +41,8 @@ final class SceneMetalRenderer: MetalComposableRenderer {
         matching envelope: CombinedMetalFrameEnvelope,
         into encoder: MTLRenderCommandEncoder
     ) {
+        // Keep the actual scene data lookup here so future mesh rendering still
+        // consumes only immutable frame snapshots plus asset-store state.
         guard let pendingFrame,
               pendingFrame.frameIndex == envelope.frameIndex,
               let triangle = pendingFrame.renderFrameSnapshot?.triangle,

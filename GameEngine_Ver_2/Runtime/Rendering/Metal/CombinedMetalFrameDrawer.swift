@@ -4,6 +4,9 @@ import Metal
 import QuartzCore
 
 @MainActor
+/// Owns the only combined onscreen submission path for the host surface.
+/// Future mesh scene, HUD, and overlay work may add more encoding here, but
+/// they must still converge on this single command buffer / single present seam.
 final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRendererLifecycleAware, MetalFrameDrawing {
     private struct PendingCombinedMetalFrame {
         var frameIndex: UInt64
@@ -70,7 +73,9 @@ final class CombinedMetalFrameDrawer: RuntimeFrameRenderer, RuntimeFrameRenderer
     /// Encodes and presents exactly one host-provided drawable.
     /// The caller must pass a fresh MetalRenderTarget that belongs to the
     /// current host-managed draw pass; this method must never fetch its own
-    /// drawable or reuse a previously presented one.
+    /// drawable or reuse a previously presented one. Additional racing-engine
+    /// passes should be scheduled inside this host-owned submission path rather
+    /// than introducing a second presenter elsewhere in the stack.
     func drawPendingFrame(to renderTarget: MetalRenderTarget) {
         guard let pendingFrame else {
             return

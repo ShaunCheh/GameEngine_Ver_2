@@ -17,7 +17,8 @@ protocol MetalDrawScheduling: AnyObject {
 
 /// Accepts a host-owned render target for a single onscreen submission.
 /// Implementations must not cache the drawable or assume they can present it
-/// more than once.
+/// more than once. Future car scene, HUD, and overlay passes must still funnel
+/// through this single host-owned submission point.
 @MainActor
 protocol MetalFrameDrawing: AnyObject {
     func drawPendingFrame(to renderTarget: MetalRenderTarget)

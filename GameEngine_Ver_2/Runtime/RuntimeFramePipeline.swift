@@ -8,6 +8,9 @@ struct RuntimeFrameContext {
     var renderSurface: RenderSurfaceSnapshot?
     var presentation: PresentationState? = nil
     var viewportLayout: ViewportLayout? = nil
+    // Carries the immutable scene description generated after engine update.
+    // Stage 0 keeps this minimal, then later stages grow it into the full car,
+    // track, camera, and HUD-facing render snapshot for the racing engine.
     var renderFrameSnapshot: RenderFrameSnapshot? = nil
     var virtualControls: VirtualControlsState?
 }
@@ -25,6 +28,8 @@ protocol RuntimeFrameRenderer: AnyObject {
     // Surface-backed renderers should treat this as a snapshot submission point,
     // not as permission to fetch drawables or present directly. Host views own
     // drawable lifetime and must start the real onscreen draw pass themselves.
+    // That rule stays in place when the scene evolves from a demo triangle to
+    // a full racing world with cars, track geometry, HUD, and overlays.
     func renderFrame(_ context: RuntimeFrameContext)
 }
 
