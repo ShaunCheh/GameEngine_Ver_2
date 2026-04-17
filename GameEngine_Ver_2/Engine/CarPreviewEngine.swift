@@ -33,10 +33,9 @@ final class CarPreviewEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
         self.carAssetID = carAssetID
         self.orbitAngularVelocityRadiansPerSecond = orbitAngularVelocityRadiansPerSecond
 
-        let resolvedCatalog = assetCatalog ?? (try? MeshAssetCatalog())
         self.previewRig = Self.makePreviewRig(
             for: carAssetID,
-            using: resolvedCatalog
+            using: assetCatalog
         )
     }
 
@@ -106,8 +105,7 @@ final class CarPreviewEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
         for assetID: RenderMeshAssetID,
         using assetCatalog: MeshAssetCatalog?
     ) -> PreviewRig {
-        guard let assetCatalog,
-              let asset = try? assetCatalog.loadAsset(id: assetID.rawValue) else {
+        guard let assetCatalog else {
             return PreviewRig(
                 target: RenderVector3(x: 0, y: 0.75, z: 0),
                 orbitRadius: 6,
@@ -115,7 +113,21 @@ final class CarPreviewEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
             )
         }
 
-        return makePreviewRig(from: asset.bounds)
+        do {
+            let asset = try assetCatalog.loadAsset(id: assetID.rawValue)
+            return makePreviewRig(from: asset.bounds)
+        } catch {
+            NSLog(
+                "[CarPreviewEngine] kind=previewRigFallback assetID=%@ error=%@",
+                assetID.rawValue,
+                String(describing: error)
+            )
+            return PreviewRig(
+                target: RenderVector3(x: 0, y: 0.75, z: 0),
+                orbitRadius: 6,
+                orbitHeight: 2.6
+            )
+        }
     }
 
     private static func makePreviewRig(from bounds: MeshBounds) -> PreviewRig {

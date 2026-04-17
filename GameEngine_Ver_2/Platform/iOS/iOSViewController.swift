@@ -9,12 +9,16 @@
 import UIKit
 
 /// iOS reuses the same runtime and Metal submission chain while also hosting
-/// virtual controls. The first car-model milestone lands on the macOS
-/// single-surface path before this split-viewport assembly adopts it.
+/// virtual controls. Stage 4 keeps the split-viewport assembly on the same
+/// preview-engine and scene-renderer path as macOS rather than growing a
+/// separate iOS-only car presentation stack.
 final class iOSViewController: UIViewController {
+    private static let previewAssetID: RenderMeshAssetID = .lowPolyCar1
+
     private let virtualControlsRenderMode: iOSVirtualControlsRenderMode
     private let splitViewportConfiguration: SplitVerticalViewportConfiguration
-    private let engineCore = TriangleDemoEngine()
+    private lazy var meshAssetCatalogResult: Result<MeshAssetCatalog, Error> = makePreviewAssetCatalogResult()
+    private lazy var engineCore = makeEngineCore()
     private let frameDriver = iOSDisplayLinkFrameDriver()
     private let virtualControlsSystem = VirtualControlsSystem()
     private lazy var runtime = GameRuntime(
@@ -23,9 +27,7 @@ final class iOSViewController: UIViewController {
         viewportPolicy: .splitVertical(splitViewportConfiguration)
     )
     private lazy var gameView = iOSGameView(runtime: runtime)
-    private lazy var sceneMetalRenderer = gameView.metalDevice.flatMap { device in
-        SceneMetalRenderer(device: device)
-    }
+    private lazy var sceneMetalRenderer = makeSceneMetalRenderer()
     private lazy var virtualControlsMetalRenderer: VirtualControlsMetalRenderer? = {
         guard virtualControlsRenderMode == .metal,
               let device = gameView.metalDevice else {
@@ -41,18 +43,7 @@ final class iOSViewController: UIViewController {
         }
         return renderers
     }()
-    private lazy var combinedMetalFrameDrawer: CombinedMetalFrameDrawer? = {
-        guard let sceneMetalRenderer else {
-            return nil
-        }
-
-        return CombinedMetalFrameDrawer(
-            deviceProvider: gameView,
-            drawScheduler: gameView,
-            sceneRenderer: sceneMetalRenderer,
-            overlayRenderers: combinedMetalOverlayRenderers
-        )
-    }()
+    private lazy var combinedMetalFrameDrawer: CombinedMetalFrameDrawer? = makeCombinedMetalFrameDrawer()
     private lazy var virtualControlsOverlayView: UIViewVirtualControlsOverlayView? = {
         guard virtualControlsRenderMode == .uiView else {
             return nil
@@ -91,6 +82,9 @@ final class iOSViewController: UIViewController {
         frameDriver.attach(to: gameView)
         runtime.attachRenderSurfaceProvider(gameView)
         runtime.addFrameInputConsumer(virtualControlsSystem)
+        // ViewController only assembles engine + runtime + renderer + host view.
+        // Virtual controls stay as platform composition details, while future
+        // racing rules and scene-resource ownership remain below this layer.
         if let sceneMetalRenderer, let combinedMetalFrameDrawer {
             runtime.addFrameRenderer(sceneMetalRenderer)
             switch virtualControlsRenderMode {
@@ -105,6 +99,12 @@ final class iOSViewController: UIViewController {
             }
             gameView.metalFrameDrawer = combinedMetalFrameDrawer
             runtime.addFrameRenderer(combinedMetalFrameDrawer)
+        } else {
+            NSLog(
+                "[iOSViewController] kind=metalAssemblyIncomplete sceneRendererReady=%@ combinedDrawerReady=%@",
+                String(sceneMetalRenderer != nil),
+                String(combinedMetalFrameDrawer != nil)
+            )
         }
         installVirtualControlsOverlayIfNeeded()
     }
@@ -168,6 +168,70 @@ final class iOSViewController: UIViewController {
             virtualControlsOverlayView.topAnchor.constraint(equalTo: gameView.topAnchor),
             virtualControlsOverlayView.bottomAnchor.constraint(equalTo: gameView.bottomAnchor)
         ])
+    }
+
+    private func makeEngineCore() -> CarPreviewEngine {
+        CarPreviewEngine(assetCatalog: resolvedMeshAssetCatalog())
+    }
+
+    private func makePreviewAssetCatalogResult() -> Result<MeshAssetCatalog, Error> {
+        do {
+            let assetCatalog = try MeshAssetCatalog()
+            _ = try assetCatalog.loadAsset(id: Self.previewAssetID.rawValue)
+            return .success(assetCatalog)
+        } catch {
+            NSLog(
+                "[iOSViewController] kind=previewAssetCatalogFailed assetID=%@ bundle=%@ error=%@",
+                Self.previewAssetID.rawValue,
+                Bundle.main.bundleURL.path,
+                String(describing: error)
+            )
+            return .failure(error)
+        }
+    }
+
+    private func resolvedMeshAssetCatalog() -> MeshAssetCatalog? {
+        switch meshAssetCatalogResult {
+        case .success(let assetCatalog):
+            return assetCatalog
+        case .failure:
+            return nil
+        }
+    }
+
+    private func makeSceneMetalRenderer() -> SceneMetalRenderer? {
+        guard let device = gameView.metalDevice else {
+            NSLog("[iOSViewController] kind=missingMetalDevice")
+            return nil
+        }
+
+        guard let sceneMetalRenderer = SceneMetalRenderer(
+            device: device,
+            assetCatalogResult: meshAssetCatalogResult
+        ) else {
+            NSLog("[iOSViewController] kind=sceneMetalRendererInitFailed")
+            return nil
+        }
+
+        return sceneMetalRenderer
+    }
+
+    private func makeCombinedMetalFrameDrawer() -> CombinedMetalFrameDrawer? {
+        guard let sceneMetalRenderer else {
+            return nil
+        }
+
+        guard let combinedMetalFrameDrawer = CombinedMetalFrameDrawer(
+            deviceProvider: gameView,
+            drawScheduler: gameView,
+            sceneRenderer: sceneMetalRenderer,
+            overlayRenderers: combinedMetalOverlayRenderers
+        ) else {
+            NSLog("[iOSViewController] kind=combinedMetalFrameDrawerInitFailed")
+            return nil
+        }
+
+        return combinedMetalFrameDrawer
     }
 }
 #endif

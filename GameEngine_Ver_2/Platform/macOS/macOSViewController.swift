@@ -9,10 +9,13 @@
 import AppKit
 
 /// The macOS single-surface assembly is the first validation path for the
-/// upcoming car-model milestone. Keep this controller focused on wiring the
+/// car-preview milestone. Keep this controller focused on wiring the
 /// runtime, host view, and renderer chain rather than growing gameplay logic.
 final class macOSViewController: NSViewController {
-    private let engineCore = TriangleDemoEngine()
+    private static let previewAssetID: RenderMeshAssetID = .lowPolyCar1
+
+    private lazy var meshAssetCatalogResult: Result<MeshAssetCatalog, Error> = makePreviewAssetCatalogResult()
+    private lazy var engineCore = makeEngineCore()
     private let frameDriver = macOSDisplayLinkFrameDriver()
     private lazy var runtime = GameRuntime(
         engine: engineCore,
@@ -20,16 +23,8 @@ final class macOSViewController: NSViewController {
         viewportPolicy: .singleFullSurface
     )
     private lazy var gameView = macOSGameView(runtime: runtime)
-    private lazy var sceneMetalRenderer = gameView.metalDevice.flatMap { device in
-        SceneMetalRenderer(device: device)
-    }
-    private lazy var combinedMetalFrameDrawer = sceneMetalRenderer.flatMap { sceneMetalRenderer in
-        CombinedMetalFrameDrawer(
-            deviceProvider: gameView,
-            drawScheduler: gameView,
-            sceneRenderer: sceneMetalRenderer
-        )
-    }
+    private lazy var sceneMetalRenderer = makeSceneMetalRenderer()
+    private lazy var combinedMetalFrameDrawer = makeCombinedMetalFrameDrawer()
 
     deinit {
         NotificationCenter.default.removeObserver(self)
@@ -38,10 +33,19 @@ final class macOSViewController: NSViewController {
     override func loadView() {
         view = gameView
         runtime.attachRenderSurfaceProvider(gameView)
+        // ViewController only assembles engine + runtime + renderer + host view.
+        // Future racing rules, asset lifetime, and scene internals still stay
+        // below this layer instead of flowing back into platform controllers.
         if let sceneMetalRenderer, let combinedMetalFrameDrawer {
             runtime.addFrameRenderer(sceneMetalRenderer)
             gameView.metalFrameDrawer = combinedMetalFrameDrawer
             runtime.addFrameRenderer(combinedMetalFrameDrawer)
+        } else {
+            NSLog(
+                "[macOSViewController] kind=metalAssemblyIncomplete sceneRendererReady=%@ combinedDrawerReady=%@",
+                String(sceneMetalRenderer != nil),
+                String(combinedMetalFrameDrawer != nil)
+            )
         }
         frameDriver.attach(to: gameView)
     }
@@ -121,6 +125,69 @@ final class macOSViewController: NSViewController {
         }
 
         return window === view.window
+    }
+
+    private func makeEngineCore() -> CarPreviewEngine {
+        CarPreviewEngine(assetCatalog: resolvedMeshAssetCatalog())
+    }
+
+    private func makePreviewAssetCatalogResult() -> Result<MeshAssetCatalog, Error> {
+        do {
+            let assetCatalog = try MeshAssetCatalog()
+            _ = try assetCatalog.loadAsset(id: Self.previewAssetID.rawValue)
+            return .success(assetCatalog)
+        } catch {
+            NSLog(
+                "[macOSViewController] kind=previewAssetCatalogFailed assetID=%@ bundle=%@ error=%@",
+                Self.previewAssetID.rawValue,
+                Bundle.main.bundleURL.path,
+                String(describing: error)
+            )
+            return .failure(error)
+        }
+    }
+
+    private func resolvedMeshAssetCatalog() -> MeshAssetCatalog? {
+        switch meshAssetCatalogResult {
+        case .success(let assetCatalog):
+            return assetCatalog
+        case .failure:
+            return nil
+        }
+    }
+
+    private func makeSceneMetalRenderer() -> SceneMetalRenderer? {
+        guard let device = gameView.metalDevice else {
+            NSLog("[macOSViewController] kind=missingMetalDevice")
+            return nil
+        }
+
+        guard let sceneMetalRenderer = SceneMetalRenderer(
+            device: device,
+            assetCatalogResult: meshAssetCatalogResult
+        ) else {
+            NSLog("[macOSViewController] kind=sceneMetalRendererInitFailed")
+            return nil
+        }
+
+        return sceneMetalRenderer
+    }
+
+    private func makeCombinedMetalFrameDrawer() -> CombinedMetalFrameDrawer? {
+        guard let sceneMetalRenderer else {
+            return nil
+        }
+
+        guard let combinedMetalFrameDrawer = CombinedMetalFrameDrawer(
+            deviceProvider: gameView,
+            drawScheduler: gameView,
+            sceneRenderer: sceneMetalRenderer
+        ) else {
+            NSLog("[macOSViewController] kind=combinedMetalFrameDrawerInitFailed")
+            return nil
+        }
+
+        return combinedMetalFrameDrawer
     }
 }
 #endif

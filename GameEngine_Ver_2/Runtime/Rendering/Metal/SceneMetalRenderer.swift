@@ -20,7 +20,10 @@ final class SceneMetalRenderer: MetalComposableRenderer {
     private let meshAssetStore: MeshAssetStore
     private var pendingFrame: PendingSceneMetalFrame?
 
-    init?(device: MTLDevice) {
+    init?(
+        device: MTLDevice,
+        assetCatalogResult: Result<MeshAssetCatalog, Error>
+    ) {
         guard let trianglePipeline = TrianglePipeline(device: device),
               let meshPipeline = MeshPipeline(device: device) else {
             return nil
@@ -28,7 +31,6 @@ final class SceneMetalRenderer: MetalComposableRenderer {
 
         self.trianglePipeline = trianglePipeline
         self.meshPipeline = meshPipeline
-        let assetCatalogResult: Result<MeshAssetCatalog, Error> = Result { try MeshAssetCatalog() }
         self.meshAssetStore = MeshAssetStore(
             device: device,
             assetCatalogResult: assetCatalogResult
