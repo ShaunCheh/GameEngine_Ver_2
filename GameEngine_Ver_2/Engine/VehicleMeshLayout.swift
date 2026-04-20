@@ -1,26 +1,54 @@
 import Foundation
 
+enum VehicleMeshForwardAxis: Equatable {
+    case positiveX
+    case negativeX
+
+    var visualYawCorrectionRadians: Float {
+        switch self {
+        case .positiveX:
+            return 0
+        case .negativeX:
+            return .pi
+        }
+    }
+
+    func sortsFrontAhead(of lhsCenterX: Float, relativeTo rhsCenterX: Float) -> Bool {
+        switch self {
+        case .positiveX:
+            return lhsCenterX > rhsCenterX
+        case .negativeX:
+            return lhsCenterX < rhsCenterX
+        }
+    }
+}
+
 /// Shared vehicle-object layout inferred from imported mesh metadata. Preview
 /// and racing paths both rely on this seam so wheel articulation stays driven
 /// by asset object IDs instead of duplicating renderer-facing override logic.
 struct VehicleMeshLayout: Equatable {
     var frontWheelObjectIDs: [String]
     var rearWheelObjectIDs: [String]
+    var forwardAxis: VehicleMeshForwardAxis
 
     static func resolve(
         for assetID: RenderMeshAssetID,
         using assetCatalog: MeshAssetCatalog?
     ) -> VehicleMeshLayout? {
+        let forwardAxis = Self.forwardAxis(for: assetID)
         if let assetCatalog,
            let asset = try? assetCatalog.loadAsset(id: assetID.rawValue),
-           let inferredLayout = inferred(from: asset) {
+           let inferredLayout = inferred(from: asset, forwardAxis: forwardAxis) {
             return inferredLayout
         }
 
         return fallback(for: assetID)
     }
 
-    static func inferred(from asset: MeshRuntimeAsset) -> VehicleMeshLayout? {
+    static func inferred(
+        from asset: MeshRuntimeAsset,
+        forwardAxis: VehicleMeshForwardAxis = .positiveX
+    ) -> VehicleMeshLayout? {
         let wheelObjects = asset.objects
             .filter { object in
                 let normalizedName = "\(object.id) \(object.displayName)".lowercased()
@@ -29,7 +57,7 @@ struct VehicleMeshLayout: Equatable {
             .sorted(by: { lhs, rhs in
                 let lhsCenterX = (lhs.bounds.min.x + lhs.bounds.max.x) * 0.5
                 let rhsCenterX = (rhs.bounds.min.x + rhs.bounds.max.x) * 0.5
-                return lhsCenterX > rhsCenterX
+                return forwardAxis.sortsFrontAhead(of: lhsCenterX, relativeTo: rhsCenterX)
             })
         guard wheelObjects.count >= 2 else {
             return nil
@@ -44,7 +72,8 @@ struct VehicleMeshLayout: Equatable {
 
         return VehicleMeshLayout(
             frontWheelObjectIDs: frontWheelObjectIDs,
-            rearWheelObjectIDs: rearWheelObjectIDs
+            rearWheelObjectIDs: rearWheelObjectIDs,
+            forwardAxis: forwardAxis
         )
     }
 
@@ -54,9 +83,21 @@ struct VehicleMeshLayout: Equatable {
         }
 
         return VehicleMeshLayout(
-            frontWheelObjectIDs: ["whell_002", "whell_001"],
-            rearWheelObjectIDs: ["whell_003", "whell"]
+            frontWheelObjectIDs: ["whell_003", "whell"],
+            rearWheelObjectIDs: ["whell_002", "whell_001"],
+            forwardAxis: .negativeX
         )
+    }
+
+    func orientedTransform(from baseTransform: RenderTransform3D) -> RenderTransform3D {
+        let yawCorrection = forwardAxis.visualYawCorrectionRadians
+        guard yawCorrection != 0 else {
+            return baseTransform
+        }
+
+        var adjustedTransform = baseTransform
+        adjustedTransform.rotationEulerRadians.y += yawCorrection
+        return adjustedTransform
     }
 
     func objectOverrides(
@@ -84,6 +125,7 @@ struct VehicleMeshLayout: Equatable {
 
         return frontWheelOverrides + rearWheelOverrides
     }
+
     private func wheelTransform(
         steeringRadians: Float,
         wheelSpinRadians: Float
@@ -97,5 +139,13 @@ struct VehicleMeshLayout: Equatable {
             ),
             scale: .one
         )
+    }
+
+    private static func forwardAxis(for assetID: RenderMeshAssetID) -> VehicleMeshForwardAxis {
+        if assetID == .lowPolyCar1 {
+            return .negativeX
+        }
+
+        return .positiveX
     }
 }

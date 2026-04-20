@@ -33,6 +33,7 @@ struct RacingSceneAssembler {
 
     func makeRenderFrameSnapshot(from world: RaceWorld) -> RenderFrameSnapshot {
         let carPosition = world.playerCar.transform.translation
+        let vehicleLayout = resolvedPlayerVehicleLayout(for: world.playerCar.assetID)
         let camera = RenderCamera3D(
             position: carPosition + world.camera.worldFollowOffset,
             target: carPosition + world.camera.targetOffset,
@@ -54,8 +55,8 @@ struct RacingSceneAssembler {
                 ),
                 RenderMeshInstance(
                     assetID: world.playerCar.assetID,
-                    transform: world.playerCar.transform,
-                    objectOverrides: playerVehicleObjectOverrides(for: world.playerCar),
+                    transform: playerVehicleTransform(for: world.playerCar, layout: vehicleLayout),
+                    objectOverrides: playerVehicleObjectOverrides(for: world.playerCar, layout: vehicleLayout),
                     submeshOverrides: []
                 )
             ],
@@ -64,14 +65,25 @@ struct RacingSceneAssembler {
         )
     }
 
-    private func playerVehicleObjectOverrides(for playerCar: PlayerCarState) -> [RenderMeshObjectOverride] {
-        let layout: VehicleMeshLayout?
-        if playerCar.assetID == playerVehicleAssetID {
-            layout = playerVehicleLayout
-        } else {
-            layout = VehicleMeshLayout.fallback(for: playerCar.assetID)
+    private func resolvedPlayerVehicleLayout(for assetID: RenderMeshAssetID) -> VehicleMeshLayout? {
+        if assetID == playerVehicleAssetID {
+            return playerVehicleLayout
         }
 
+        return VehicleMeshLayout.fallback(for: assetID)
+    }
+
+    private func playerVehicleTransform(
+        for playerCar: PlayerCarState,
+        layout: VehicleMeshLayout?
+    ) -> RenderTransform3D {
+        layout?.orientedTransform(from: playerCar.transform) ?? playerCar.transform
+    }
+
+    private func playerVehicleObjectOverrides(
+        for playerCar: PlayerCarState,
+        layout: VehicleMeshLayout?
+    ) -> [RenderMeshObjectOverride] {
         return layout?.objectOverrides(
             wheelSpinRadians: playerCar.wheelSpinRadians,
             frontWheelSteeringRadians: playerCar.frontWheelSteeringRadians

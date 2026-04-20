@@ -91,7 +91,7 @@ final class CarPreviewEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
             meshInstances: [
                 RenderMeshInstance(
                     assetID: carAssetID,
-                    transform: .identity,
+                    transform: previewVehicleTransform(),
                     objectOverrides: previewVehiclePose.objectOverrides(for: previewVehicleLayout),
                     submeshOverrides: []
                 )
@@ -112,6 +112,10 @@ final class CarPreviewEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
             z: cos(orbitRadians) * previewRig.orbitRadius
         )
         return previewRig.target + offset
+    }
+
+    private func previewVehicleTransform() -> RenderTransform3D {
+        previewVehicleLayout?.orientedTransform(from: .identity) ?? .identity
     }
 
     private func normalizedAngle(_ angle: Float) -> Float {
@@ -151,7 +155,10 @@ final class CarPreviewEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
             let asset = try assetCatalog.loadAsset(id: assetID.rawValue)
             return PreviewAssetDescriptor(
                 previewRig: makePreviewRig(from: asset.bounds),
-                previewVehicleLayout: VehicleMeshLayout.inferred(from: asset)
+                previewVehicleLayout: VehicleMeshLayout.resolve(
+                    for: assetID,
+                    using: assetCatalog
+                )
                     ?? VehicleMeshLayout.fallback(for: assetID)
             )
         } catch {
