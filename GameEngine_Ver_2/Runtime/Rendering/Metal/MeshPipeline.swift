@@ -193,21 +193,21 @@ final class MeshPipeline {
         camera: RenderCamera3D,
         viewportSize: CGSize
     ) -> MeshFrameUniforms? {
-        guard viewportSize.width > 0, viewportSize.height > 0 else {
-            return nil
-        }
-
         let worldFromAsset = modelMatrix(for: meshInstance.transform)
         let assetFromObject = objectTransformMatrix(
             for: objectTransform,
             around: objectPivot ?? .zero
         )
         let worldFromModel = worldFromAsset * assetFromObject
-        let aspect = Float(viewportSize.width / viewportSize.height)
-        let clipFromWorld = projectionMatrix(for: camera, aspect: aspect) * viewMatrix(for: camera)
+        guard let cameraMatrices = SceneCameraMatrices(
+            camera: camera,
+            viewportSize: viewportSize
+        ) else {
+            return nil
+        }
 
         return MeshFrameUniforms(
-            clipFromModel: clipFromWorld * worldFromModel,
+            clipFromModel: cameraMatrices.clipFromWorld * worldFromModel,
             worldNormalFromModel: normalMatrix(from: worldFromModel)
         )
     }
@@ -238,51 +238,6 @@ final class MeshPipeline {
                 * rotationZMatrix(radians: transform.rotationEulerRadians.z)
                 * rotationXMatrix(radians: transform.rotationEulerRadians.x)
         }
-    }
-
-    private func viewMatrix(for camera: RenderCamera3D) -> simd_float4x4 {
-        let eye = camera.position.simdValue
-        let target = camera.target.simdValue
-        let preferredUp = camera.up.simdValue
-
-        let forward = normalizedOrFallback(target - eye, fallback: SIMD3(0, 0, -1))
-        let fallbackUp = normalizedOrFallback(preferredUp, fallback: SIMD3(0, 1, 0))
-        let right = normalizedOrFallback(
-            simd_cross(forward, fallbackUp),
-            fallback: SIMD3(1, 0, 0)
-        )
-        let correctedUp = normalizedOrFallback(
-            simd_cross(right, forward),
-            fallback: SIMD3(0, 1, 0)
-        )
-
-        return simd_float4x4(
-            SIMD4(right.x, correctedUp.x, -forward.x, 0),
-            SIMD4(right.y, correctedUp.y, -forward.y, 0),
-            SIMD4(right.z, correctedUp.z, -forward.z, 0),
-            SIMD4(-simd_dot(right, eye), -simd_dot(correctedUp, eye), simd_dot(forward, eye), 1)
-        )
-    }
-
-    private func projectionMatrix(
-        for camera: RenderCamera3D,
-        aspect: Float
-    ) -> simd_float4x4 {
-        let clampedAspect = max(aspect, 0.01)
-        let clampedNearZ = max(camera.nearZ, 0.001)
-        let clampedFarZ = max(camera.farZ, clampedNearZ + 0.1)
-        let clampedVerticalFieldOfView = min(max(camera.verticalFieldOfViewRadians, 0.1), .pi * 0.9)
-        let yScale = 1 / tan(clampedVerticalFieldOfView * 0.5)
-        let xScale = yScale / clampedAspect
-        let zScale = clampedFarZ / (clampedNearZ - clampedFarZ)
-        let wzScale = (clampedNearZ * clampedFarZ) / (clampedNearZ - clampedFarZ)
-
-        return simd_float4x4(
-            SIMD4(xScale, 0, 0, 0),
-            SIMD4(0, yScale, 0, 0),
-            SIMD4(0, 0, zScale, -1),
-            SIMD4(0, 0, wzScale, 0)
-        )
     }
 
     private func normalMatrix(from worldFromModel: simd_float4x4) -> simd_float3x3 {
@@ -362,29 +317,11 @@ final class MeshPipeline {
         )
     }
 
-    private func normalizedOrFallback(
-        _ vector: SIMD3<Float>,
-        fallback: SIMD3<Float>
-    ) -> SIMD3<Float> {
-        let lengthSquared = simd_length_squared(vector)
-        guard lengthSquared > 0.000_001 else {
-            return fallback
-        }
-
-        return simd_normalize(vector)
-    }
-
     private static func makeDepthStencilState(device: MTLDevice) -> MTLDepthStencilState? {
         let descriptor = MTLDepthStencilDescriptor()
         descriptor.label = "MeshPipeline.Depth"
         descriptor.depthCompareFunction = .less
         descriptor.isDepthWriteEnabled = true
         return device.makeDepthStencilState(descriptor: descriptor)
-    }
-}
-
-private extension RenderVector3 {
-    var simdValue: SIMD3<Float> {
-        SIMD3(x, y, z)
     }
 }
