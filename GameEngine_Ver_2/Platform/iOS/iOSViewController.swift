@@ -9,16 +9,20 @@
 import UIKit
 
 /// iOS reuses the same runtime and Metal submission chain while also hosting
-/// virtual controls. Stage 4 keeps the split-viewport assembly on the same
-/// preview-engine and scene-renderer path as macOS rather than growing a
-/// separate iOS-only car presentation stack.
+/// virtual controls. Stage 7 switches the default iOS assembly to the racing
+/// engine while keeping preview helpers available so garage/preview paths do
+/// not get deleted as the playable loop becomes the primary experience.
 final class iOSViewController: UIViewController {
     private static let previewAssetID: RenderMeshAssetID = .lowPolyCar1
+    private static let racingAssetIDs: [RenderMeshAssetID] = [
+        .lowPolyCar1,
+        .stadiumOvalTrack
+    ]
 
     private let virtualControlsRenderMode: iOSVirtualControlsRenderMode
     private let splitViewportConfiguration: SplitVerticalViewportConfiguration
-    private lazy var meshAssetCatalogResult: Result<MeshAssetCatalog, Error> = makePreviewAssetCatalogResult()
-    private lazy var engineCore = makeEngineCore()
+    private lazy var meshAssetCatalogResult: Result<MeshAssetCatalog, Error> = makeRacingAssetCatalogResult()
+    private lazy var engineCore: any EngineCore = makeEngineCore()
     private let frameDriver = iOSDisplayLinkFrameDriver()
     private let virtualControlsSystem = VirtualControlsSystem()
     private let raceHUDInputSystem = RaceHUDInputSystem()
@@ -186,19 +190,52 @@ final class iOSViewController: UIViewController {
         ])
     }
 
-    private func makeEngineCore() -> CarPreviewEngine {
+    private func makeEngineCore() -> any EngineCore {
+        makeRacingEngineCore()
+    }
+
+    private func makeRacingEngineCore() -> RacingGameEngine {
+        RacingGameEngine(
+            sceneAssembler: RacingSceneAssembler(
+                assetCatalog: resolvedMeshAssetCatalog()
+            )
+        )
+    }
+
+    private func makePreviewEngineCore() -> CarPreviewEngine {
         CarPreviewEngine(assetCatalog: resolvedMeshAssetCatalog())
     }
 
+    private func makeRacingAssetCatalogResult() -> Result<MeshAssetCatalog, Error> {
+        validateAssetCatalog(
+            requiredAssetIDs: Self.racingAssetIDs,
+            failureLogKind: "racingAssetCatalogFailed"
+        )
+    }
+
     private func makePreviewAssetCatalogResult() -> Result<MeshAssetCatalog, Error> {
+        validateAssetCatalog(
+            requiredAssetIDs: [Self.previewAssetID],
+            failureLogKind: "previewAssetCatalogFailed"
+        )
+    }
+
+    private func validateAssetCatalog(
+        requiredAssetIDs: [RenderMeshAssetID],
+        failureLogKind: String
+    ) -> Result<MeshAssetCatalog, Error> {
         do {
             let assetCatalog = try MeshAssetCatalog()
-            _ = try assetCatalog.loadAsset(id: Self.previewAssetID.rawValue)
+            for assetID in requiredAssetIDs {
+                _ = try assetCatalog.loadAsset(id: assetID.rawValue)
+            }
             return .success(assetCatalog)
         } catch {
+            let assetIDSummary = requiredAssetIDs.map(\.rawValue).joined(separator: ",")
             NSLog(
-                "[iOSViewController] kind=previewAssetCatalogFailed assetID=%@ bundle=%@ error=%@",
-                Self.previewAssetID.rawValue,
+                "[iOSViewController] kind=%@ assetIDs=%@ bundle=%@ error=%@",
+                failureLogKind,
+                assetIDSummary,
                 Bundle.main.bundleURL.path,
                 String(describing: error)
             )
