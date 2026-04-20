@@ -65,7 +65,9 @@ fragment float4 steeringIndicatorArcFragmentMain(
 ) {
     float radius = length(in.localPosition);
     float bandDistance = abs(radius - uniforms.radiusPoints) - uniforms.bandHalfThicknessPoints;
-    float angle = atan2(in.localPosition.y, in.localPosition.x);
+    // CPU layout resolves steering angles in UI space (Y-down); flip Y here so
+    // the analytical arc uses the same convention as the triangle cursor.
+    float angle = atan2(-in.localPosition.y, in.localPosition.x);
 
     float angularDistance = 0.0;
     if (!angleInsideArc(angle, uniforms.startAngleRadians, uniforms.endAngleRadians)) {
