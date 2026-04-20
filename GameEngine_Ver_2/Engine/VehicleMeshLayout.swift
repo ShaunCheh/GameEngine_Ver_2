@@ -13,6 +13,15 @@ enum VehicleMeshForwardAxis: Equatable {
         }
     }
 
+    var visualSteeringSignMultiplier: Float {
+        switch self {
+        case .positiveX:
+            return 1
+        case .negativeX:
+            return -1
+        }
+    }
+
     func sortsFrontAhead(of lhsCenterX: Float, relativeTo rhsCenterX: Float) -> Bool {
         switch self {
         case .positiveX:
@@ -130,11 +139,12 @@ struct VehicleMeshLayout: Equatable {
         steeringRadians: Float,
         wheelSpinRadians: Float
     ) -> RenderTransform3D {
-        RenderTransform3D(
+        let resolvedSteeringRadians = steeringRadians * forwardAxis.visualSteeringSignMultiplier
+        return RenderTransform3D(
             translation: .zero,
             rotationEulerRadians: RenderVector3(
                 x: 0,
-                y: steeringRadians,
+                y: resolvedSteeringRadians,
                 z: wheelSpinRadians
             ),
             rotationOrder: .yThenZThenX,

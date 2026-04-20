@@ -77,7 +77,9 @@ struct VehicleDynamicsSystem: RacingWorldSystem {
         }
 
         let averagedSpeed = (currentSpeed + nextSpeed) * 0.5
-        let yawRate = tan(world.playerCar.frontWheelSteeringRadians)
+        // In this world basis, positive yaw rotates the car toward screen-left,
+        // so a positive "steer right" wheel angle must produce a negative yaw.
+        let yawRate = -tan(world.playerCar.frontWheelSteeringRadians)
             * averagedSpeed
             / steeringWheelbaseMeters
         let nextYaw = normalizedAngle(

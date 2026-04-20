@@ -20,7 +20,9 @@ struct CameraSystem: RacingWorldSystem {
         )
         let followDistance = baseFollowDistance + (speedFactor * maxFollowDistanceGain)
         let lookAheadDistance = baseLookAheadDistance + (speedFactor * maxLookAheadGain)
-        let steeringBias = world.playerCar.steeringInput * steeringLookBias
+        // Keep camera look-ahead aligned with the player-facing "right is right"
+        // convention after the vehicle yaw sign is flipped in dynamics.
+        let steeringBias = -world.playerCar.steeringInput * steeringLookBias
         let laneBias = clampedCameraValue(
             world.trackProjection.clampedLateralOffset
                 / max(world.track.specification.halfTrackWidth, 0.1),
