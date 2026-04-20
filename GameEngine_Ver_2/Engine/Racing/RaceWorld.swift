@@ -333,11 +333,29 @@ struct RaceTrackConfiguration: Equatable {
     }
 }
 
+/// Internal debounce state for the start/finish gate. Stage 5 keeps it inside
+/// the session so lap counting remains deterministic and later restart logic
+/// can reset the full race by resetting the world/session state.
+struct StartFinishGateState: Equatable {
+    var isArmed = false
+    var lastSignedDistance: Float? = nil
+}
+
 struct RaceSessionState: Equatable {
     var phase: RacePhase = .ready
     var completedLaps: Int = 0
     var targetLaps: Int = 5
     var elapsedTime: TimeInterval = 0
+    var startFinishGate = StartFinishGateState()
+
+    var currentLap: Int {
+        let clampedTargetLaps = max(targetLaps, 1)
+        if phase == .finished {
+            return clampedTargetLaps
+        }
+
+        return min(max(completedLaps + 1, 1), clampedTargetLaps)
+    }
 }
 
 struct RaceCameraState: Equatable {

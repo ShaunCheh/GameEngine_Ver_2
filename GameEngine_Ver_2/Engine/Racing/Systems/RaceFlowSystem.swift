@@ -18,6 +18,7 @@ struct RaceFlowSystem: RacingWorldSystem {
             world.playerCar.steeringInput = 0
             world.playerCar.throttleInput = 0
             world.playerCar.brakeInput = 0
+            world.playerCar.forwardSpeedMetersPerSecond = 0
         }
 
         world.hud.showRestartButton = world.session.phase == .finished
