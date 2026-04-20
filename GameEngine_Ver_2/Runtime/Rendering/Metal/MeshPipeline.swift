@@ -223,10 +223,21 @@ final class MeshPipeline {
 
     private func modelMatrix(for transform: RenderTransform3D) -> simd_float4x4 {
         translationMatrix(for: transform.translation)
-            * rotationZMatrix(radians: transform.rotationEulerRadians.z)
-            * rotationYMatrix(radians: transform.rotationEulerRadians.y)
-            * rotationXMatrix(radians: transform.rotationEulerRadians.x)
+            * rotationMatrix(for: transform)
             * scaleMatrix(for: transform.scale)
+    }
+
+    private func rotationMatrix(for transform: RenderTransform3D) -> simd_float4x4 {
+        switch transform.rotationOrder {
+        case .zThenYThenX:
+            return rotationZMatrix(radians: transform.rotationEulerRadians.z)
+                * rotationYMatrix(radians: transform.rotationEulerRadians.y)
+                * rotationXMatrix(radians: transform.rotationEulerRadians.x)
+        case .yThenZThenX:
+            return rotationYMatrix(radians: transform.rotationEulerRadians.y)
+                * rotationZMatrix(radians: transform.rotationEulerRadians.z)
+                * rotationXMatrix(radians: transform.rotationEulerRadians.x)
+        }
     }
 
     private func viewMatrix(for camera: RenderCamera3D) -> simd_float4x4 {

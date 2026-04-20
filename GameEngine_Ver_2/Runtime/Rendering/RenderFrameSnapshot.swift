@@ -51,9 +51,15 @@ struct RenderVector3: Equatable {
 /// Expresses scene-instance placement without binding the engine to Metal math
 /// types. Future vehicle, track, and replay actors should keep publishing world
 /// placement through this contract rather than through renderer-owned buffers.
+enum RenderTransformRotationOrder3D: Equatable {
+    case zThenYThenX
+    case yThenZThenX
+}
+
 struct RenderTransform3D: Equatable {
     var translation: RenderVector3 = .zero
     var rotationEulerRadians: RenderVector3 = .zero
+    var rotationOrder: RenderTransformRotationOrder3D = .zThenYThenX
     var scale: RenderVector3 = .one
 
     static let identity = RenderTransform3D()

@@ -137,6 +137,7 @@ struct VehicleMeshLayout: Equatable {
                 y: steeringRadians,
                 z: wheelSpinRadians
             ),
+            rotationOrder: .yThenZThenX,
             scale: .one
         )
     }
