@@ -12,6 +12,7 @@ struct RacingSceneAssembler {
     )
     private let playerVehicleAssetID: RenderMeshAssetID
     private let playerVehicleLayout: VehicleMeshLayout?
+    private let trajectoryPredictionConfiguration: TrajectoryPredictionConfiguration
 
     init(
         clearColor: RenderClearColor = RenderClearColor(
@@ -21,7 +22,8 @@ struct RacingSceneAssembler {
             alpha: 1
         ),
         playerVehicleAssetID: RenderMeshAssetID = .lowPolyCar1,
-        assetCatalog: MeshAssetCatalog? = nil
+        assetCatalog: MeshAssetCatalog? = nil,
+        trajectoryPredictionConfiguration: TrajectoryPredictionConfiguration = TrajectoryPredictionConfiguration()
     ) {
         self.clearColor = clearColor
         self.playerVehicleAssetID = playerVehicleAssetID
@@ -29,6 +31,7 @@ struct RacingSceneAssembler {
             for: playerVehicleAssetID,
             using: assetCatalog
         )
+        self.trajectoryPredictionConfiguration = trajectoryPredictionConfiguration
     }
 
     func makeRenderFrameSnapshot(from world: RaceWorld) -> RenderFrameSnapshot {

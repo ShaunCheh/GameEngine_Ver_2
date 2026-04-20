@@ -9,15 +9,24 @@ final class RacingGameEngine: RenderableEngineCore, RaceOverlayAwareEngineCore {
     private var world: RaceWorld
     private let systems: [any RacingWorldSystem]
     private let sceneAssembler: RacingSceneAssembler
+    private let trajectoryPredictionConfiguration: TrajectoryPredictionConfiguration
 
     init(
         world: RaceWorld? = nil,
         systems: [any RacingWorldSystem]? = nil,
-        sceneAssembler: RacingSceneAssembler? = nil
+        sceneAssembler: RacingSceneAssembler? = nil,
+        trajectoryPredictionConfiguration: TrajectoryPredictionConfiguration? = nil
     ) {
+        let resolvedTrajectoryPredictionConfiguration = trajectoryPredictionConfiguration
+            ?? TrajectoryPredictionConfiguration()
         self.world = world ?? RaceWorld()
-        self.systems = systems ?? Self.defaultSystems()
-        self.sceneAssembler = sceneAssembler ?? RacingSceneAssembler()
+        self.trajectoryPredictionConfiguration = resolvedTrajectoryPredictionConfiguration
+        self.systems = systems ?? Self.defaultSystems(
+            trajectoryPredictionConfiguration: resolvedTrajectoryPredictionConfiguration
+        )
+        self.sceneAssembler = sceneAssembler ?? RacingSceneAssembler(
+            trajectoryPredictionConfiguration: resolvedTrajectoryPredictionConfiguration
+        )
     }
 
     func update(deltaTime: TimeInterval, input: InputFrame) {
@@ -58,7 +67,9 @@ final class RacingGameEngine: RenderableEngineCore, RaceOverlayAwareEngineCore {
         sceneAssembler.makeRenderFrameSnapshot(from: world)
     }
 
-    private static func defaultSystems() -> [any RacingWorldSystem] {
+    private static func defaultSystems(
+        trajectoryPredictionConfiguration: TrajectoryPredictionConfiguration
+    ) -> [any RacingWorldSystem] {
         [
             VehicleInputMappingSystem(),
             VehicleDynamicsSystem(),
