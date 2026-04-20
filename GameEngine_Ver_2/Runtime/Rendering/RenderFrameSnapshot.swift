@@ -198,6 +198,32 @@ struct RenderSteeringIndicatorSnapshot: Equatable {
     var steeringInput: Float
 }
 
+/// Render-facing style choice for the future ground trajectory guide. The
+/// gameplay layer keeps range policy (time vs distance) to itself and only
+/// hands the renderer the resolved visual mode plus width it should draw.
+enum RenderPredictedTrajectoryStyle: Equatable {
+    case centerLine(widthMeters: Float)
+    case ribbon(widthMeters: Float)
+}
+
+/// One immutable point along the predicted future path. Stage 3 carries world
+/// position plus forward direction so later scene pipelines can generate line or
+/// ribbon geometry without re-reading mutable gameplay state.
+struct RenderPredictedTrajectorySample: Equatable {
+    var worldPosition: RenderVector3
+    var forward: RenderVector3
+    var normalizedAge: Float
+}
+
+/// Dedicated scene-space prediction payload published by the racing engine.
+/// Stage 3 keeps it separate from mesh instances so dynamic future-path guides
+/// can evolve without pretending to be imported mesh assets.
+struct RenderPredictedTrajectorySnapshot: Equatable {
+    var samples: [RenderPredictedTrajectorySample]
+    var style: RenderPredictedTrajectoryStyle
+    var groundOffsetMeters: Float
+}
+
 /// Immutable scene data handed from the engine to renderers after simulation
 /// has completed for the frame. Stage 2 upgrades this seam to carry a formal
 /// 3D scene contract while retaining a temporary triangle fallback so the
@@ -225,6 +251,11 @@ struct RenderFrameSnapshot: Equatable {
     /// renderer. Stage 1 keeps it separate from raceHUD so gameplay feedback
     /// such as steering intent can evolve on its own layout/render path.
     var steeringIndicator: RenderSteeringIndicatorSnapshot? = nil
+
+    /// Dedicated future-trajectory payload consumed by a later scene-space
+    /// pipeline. This stays renderer-facing and immutable so Metal code does
+    /// not need to recompute prediction from gameplay state every frame.
+    var predictedTrajectory: RenderPredictedTrajectorySnapshot? = nil
 
     /// Legacy compatibility fallback consumed by the current triangle pipeline.
     /// Stage 3 removes this from the active rendering path once mesh rendering
