@@ -182,7 +182,7 @@ final class TrajectoryPredictionPipeline {
 
         return TrajectoryPredictionUniforms(
             clipFromWorld: cameraMatrices.clipFromWorld,
-            baseColor: rgba(0.45, 0.86, 1.0, 0.74),
+            baseColor: rgba(1.0, 0.62, 0.18, 0.88),
             edgeSoftness: 0.34,
             ageFadeExponent: 1.05
         )
