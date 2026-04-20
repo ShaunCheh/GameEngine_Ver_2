@@ -1,9 +1,10 @@
 import Foundation
 
 @MainActor
-/// Stage 0 freezes the future racing-engine ownership model: systems mutate the
-/// world in order, then a separate assembler produces the immutable render
-/// snapshot consumed by renderers.
+/// Stage 2 upgrades the racing path from a passive world container into a real
+/// system-driven engine: inputs, vehicle state, track projection, lap timing,
+/// race flow, and camera state all advance in a fixed order before scene
+/// assembly publishes the immutable render snapshot.
 final class RacingGameEngine: RenderableEngineCore, VirtualControlsAwareEngineCore {
     private var world: RaceWorld
     private let systems: [any RacingWorldSystem]
@@ -11,11 +12,11 @@ final class RacingGameEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
 
     init(
         world: RaceWorld? = nil,
-        systems: [any RacingWorldSystem] = [],
+        systems: [any RacingWorldSystem]? = nil,
         sceneAssembler: RacingSceneAssembler? = nil
     ) {
         self.world = world ?? RaceWorld()
-        self.systems = systems
+        self.systems = systems ?? Self.defaultSystems()
         self.sceneAssembler = sceneAssembler ?? RacingSceneAssembler()
     }
 
@@ -37,5 +38,16 @@ final class RacingGameEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
 
     func currentRenderFrameSnapshot() -> RenderFrameSnapshot {
         sceneAssembler.makeRenderFrameSnapshot(from: world)
+    }
+
+    private static func defaultSystems() -> [any RacingWorldSystem] {
+        [
+            VehicleInputMappingSystem(),
+            VehicleDynamicsSystem(),
+            TrackProjectionSystem(),
+            LapTimingSystem(),
+            RaceFlowSystem(),
+            CameraSystem()
+        ]
     }
 }

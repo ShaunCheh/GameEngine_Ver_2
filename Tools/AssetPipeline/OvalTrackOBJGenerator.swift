@@ -67,32 +67,10 @@ private struct GeneratorOptions {
     }
 }
 
-private struct TrackPoint2D {
-    var x: Float
-    var z: Float
-
-    static func + (lhs: TrackPoint2D, rhs: TrackPoint2D) -> TrackPoint2D {
-        TrackPoint2D(x: lhs.x + rhs.x, z: lhs.z + rhs.z)
-    }
-
-    static func - (lhs: TrackPoint2D, rhs: TrackPoint2D) -> TrackPoint2D {
-        TrackPoint2D(x: lhs.x - rhs.x, z: lhs.z - rhs.z)
-    }
-
-    static func * (lhs: TrackPoint2D, rhs: Float) -> TrackPoint2D {
-        TrackPoint2D(x: lhs.x * rhs, z: lhs.z * rhs)
-    }
-}
-
 private struct TrackPoint3D {
     var x: Float
     var y: Float
     var z: Float
-}
-
-private struct TrackSample {
-    var center: TrackPoint2D
-    var outward: TrackPoint2D
 }
 
 private enum OvalTrackOBJGenerator {
@@ -122,7 +100,7 @@ private enum OvalTrackOBJGenerator {
         specification: OvalTrackSpecification,
         objectName: String
     ) -> String {
-        let samples = stadiumSamples(for: specification)
+        let samples = specification.generatedMeshCenterlineSamples()
         precondition(samples.count >= 3, "The oval track generator requires at least three samples.")
 
         let topY: Float = 0
@@ -255,67 +233,6 @@ private enum OvalTrackOBJGenerator {
 
         lines.append("")
         return lines.joined(separator: "\n")
-    }
-
-    private static func stadiumSamples(for specification: OvalTrackSpecification) -> [TrackSample] {
-        let targetEdgeLength = min(max(specification.trackWidth * 0.16, 0.75), 1.25)
-        let straightSegments = max(Int(ceil(specification.straightLength / targetEdgeLength)), 12)
-        let arcSegments = max(Int(ceil((Float.pi * specification.turnRadius) / targetEdgeLength)), 24)
-
-        var samples: [TrackSample] = []
-        samples.reserveCapacity((straightSegments * 2) + (arcSegments * 2))
-
-        for index in 0..<straightSegments {
-            let t = Float(index) / Float(straightSegments)
-            let x = -specification.halfStraightLength + (t * specification.straightLength)
-            samples.append(
-                TrackSample(
-                    center: TrackPoint2D(x: x, z: -specification.turnRadius),
-                    outward: TrackPoint2D(x: 0, z: -1)
-                )
-            )
-        }
-
-        for index in 0..<arcSegments {
-            let t = Float(index) / Float(arcSegments)
-            let angle = (-Float.pi * 0.5) + (t * Float.pi)
-            samples.append(
-                TrackSample(
-                    center: TrackPoint2D(
-                        x: specification.halfStraightLength + (cos(angle) * specification.turnRadius),
-                        z: sin(angle) * specification.turnRadius
-                    ),
-                    outward: TrackPoint2D(x: cos(angle), z: sin(angle))
-                )
-            )
-        }
-
-        for index in 0..<straightSegments {
-            let t = Float(index) / Float(straightSegments)
-            let x = specification.halfStraightLength - (t * specification.straightLength)
-            samples.append(
-                TrackSample(
-                    center: TrackPoint2D(x: x, z: specification.turnRadius),
-                    outward: TrackPoint2D(x: 0, z: 1)
-                )
-            )
-        }
-
-        for index in 0..<arcSegments {
-            let t = Float(index) / Float(arcSegments)
-            let angle = (Float.pi * 0.5) + (t * Float.pi)
-            samples.append(
-                TrackSample(
-                    center: TrackPoint2D(
-                        x: -specification.halfStraightLength + (cos(angle) * specification.turnRadius),
-                        z: sin(angle) * specification.turnRadius
-                    ),
-                    outward: TrackPoint2D(x: cos(angle), z: sin(angle))
-                )
-            )
-        }
-
-        return samples
     }
 
     private static func normalized(_ point: TrackPoint3D) -> TrackPoint3D {
