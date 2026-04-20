@@ -28,10 +28,16 @@ struct TrackProjectionState: Equatable {
     var lapProgress: Float = 0
     var distanceAlongLap: Float = 0
     var lateralOffset: Float = 0
+    var clampedLateralOffset: Float = 0
+    var isOutsideTrackBounds = false
     var segment: OvalTrackSegment = .bottomStraight
     var centerlinePosition: RenderVector3 = .zero
+    var worldPosition: RenderVector3 = .zero
     var forward = RenderVector3(x: 1, y: 0, z: 0)
     var outward = RenderVector3(x: 0, y: 0, z: -1)
+    var startFinishSignedDistance: Float = 0
+    var startFinishLateralOffset: Float = 0
+    var startFinishForwardAlignment: Float = 1
 
     init() {}
 
@@ -39,10 +45,28 @@ struct TrackProjectionState: Equatable {
         lapProgress = pose.progress
         distanceAlongLap = pose.distanceAlongLap
         lateralOffset = pose.laneOffset
+        clampedLateralOffset = pose.laneOffset
         segment = pose.segment
         centerlinePosition = pose.centerlinePosition
+        worldPosition = pose.worldPosition
         forward = pose.forward
         outward = pose.outward
+    }
+
+    init(projection: TrackProjectionResult) {
+        lapProgress = projection.pose.progress
+        distanceAlongLap = projection.pose.distanceAlongLap
+        lateralOffset = projection.rawLateralOffset
+        clampedLateralOffset = projection.clampedLateralOffset
+        isOutsideTrackBounds = projection.isOutsideTrackBounds
+        segment = projection.pose.segment
+        centerlinePosition = projection.pose.centerlinePosition
+        worldPosition = projection.pose.worldPosition
+        forward = projection.pose.forward
+        outward = projection.pose.outward
+        startFinishSignedDistance = projection.startFinishSignedDistance
+        startFinishLateralOffset = projection.startFinishLateralOffset
+        startFinishForwardAlignment = projection.startFinishForwardAlignment
     }
 }
 
@@ -64,6 +88,19 @@ struct RaceTrackPose: Equatable {
             scale: .one
         )
     }
+}
+
+/// Projection result keeps the gameplay-side track-space decomposition separate
+/// from the renderer-facing mesh instance. Systems can consume lap progress,
+/// gate phase, and off-track state without reverse-engineering world matrices.
+struct TrackProjectionResult: Equatable {
+    var pose: RaceTrackPose
+    var rawLateralOffset: Float
+    var clampedLateralOffset: Float
+    var isOutsideTrackBounds: Bool
+    var startFinishSignedDistance: Float
+    var startFinishLateralOffset: Float
+    var startFinishForwardAlignment: Float
 }
 
 /// Runtime track config mirrors the shared build-time specification instead of
@@ -144,6 +181,40 @@ struct RaceTrackConfiguration: Equatable {
         )
     }
 
+    func project(
+        worldPosition: RenderVector3,
+        forwardHint: RenderVector3? = nil
+    ) -> TrackProjectionResult {
+        let localPoint = localTrackPoint(from: worldPosition)
+        let projectedSample = projectedCenterlineSample(for: localPoint)
+        let rawLateralOffset = dot(localPoint - projectedSample.center, projectedSample.outward)
+        let clampedLateralOffset = specification.clampedLaneOffset(rawLateralOffset)
+        let projectedPose = pose(
+            progress: projectedSample.progress,
+            laneOffset: clampedLateralOffset,
+            rideHeight: localRideHeight(from: worldPosition)
+        )
+
+        let startFinishSample = specification.centerlineSample(progress: startFinishProgress)
+        let localForward = forwardHint.map(localTrackDirection(from:))
+        let defaultGateForward = projectedSample.tangent
+        let gateForward = localForward?.normalized(or: defaultGateForward) ?? defaultGateForward
+        let startFinishDelta = localPoint - startFinishSample.center
+
+        return TrackProjectionResult(
+            pose: projectedPose,
+            rawLateralOffset: rawLateralOffset,
+            clampedLateralOffset: clampedLateralOffset,
+            isOutsideTrackBounds: abs(rawLateralOffset) > specification.halfTrackWidth,
+            startFinishSignedDistance: dot(startFinishDelta, startFinishSample.tangent),
+            startFinishLateralOffset: dot(startFinishDelta, startFinishSample.outward),
+            startFinishForwardAlignment: dot(
+                gateForward,
+                startFinishSample.tangent
+            )
+        )
+    }
+
     private func worldPoint(from localPoint: OvalTrackPoint2D, y: Float) -> RenderVector3 {
         let scaledLocal = RenderVector3(
             x: localPoint.x * worldTransform.scale.x,
@@ -172,6 +243,93 @@ struct RaceTrackConfiguration: Equatable {
             ),
             fallback: fallback
         )
+    }
+
+    private func localTrackPoint(from worldPosition: RenderVector3) -> OvalTrackPoint2D {
+        let translated = worldPosition - worldTransform.translation
+        let local = rotatedAroundY(
+            translated,
+            radians: -worldTransform.rotationEulerRadians.y
+        )
+
+        return OvalTrackPoint2D(
+            x: local.x / safeScaleComponent(worldTransform.scale.x),
+            z: local.z / safeScaleComponent(worldTransform.scale.z)
+        )
+    }
+
+    private func localTrackDirection(from worldDirection: RenderVector3) -> OvalTrackPoint2D {
+        let local = rotatedAroundY(
+            worldDirection,
+            radians: -worldTransform.rotationEulerRadians.y
+        )
+
+        return OvalTrackPoint2D(
+            x: local.x / safeScaleComponent(worldTransform.scale.x),
+            z: local.z / safeScaleComponent(worldTransform.scale.z)
+        )
+    }
+
+    private func localRideHeight(from worldPosition: RenderVector3) -> Float {
+        (worldPosition.y - worldTransform.translation.y) / safeScaleComponent(worldTransform.scale.y)
+    }
+
+    private func projectedCenterlineSample(for localPoint: OvalTrackPoint2D) -> OvalTrackCenterlineSample {
+        let distanceAlongLap = projectedDistanceAlongLap(for: localPoint)
+        let progress = distanceAlongLap / max(specification.lapLength, 0.001)
+        return specification.centerlineSample(progress: progress)
+    }
+
+    private func projectedDistanceAlongLap(for localPoint: OvalTrackPoint2D) -> Float {
+        let halfStraightLength = specification.halfStraightLength
+        let turnArcLength = Float.pi * specification.turnRadius
+
+        if localPoint.x > halfStraightLength {
+            let rightTurnPoint = OvalTrackPoint2D(
+                x: localPoint.x - halfStraightLength,
+                z: localPoint.z
+            )
+            let clampedAngle = clamped(
+                atan2(rightTurnPoint.z, rightTurnPoint.x),
+                min: -Float.pi * 0.5,
+                max: Float.pi * 0.5
+            )
+            let turnProgress = (clampedAngle + (Float.pi * 0.5)) / Float.pi
+            return specification.straightLength + (turnProgress * turnArcLength)
+        }
+
+        if localPoint.x < -halfStraightLength {
+            let leftTurnPoint = OvalTrackPoint2D(
+                x: localPoint.x + halfStraightLength,
+                z: localPoint.z
+            )
+            var angle = atan2(leftTurnPoint.z, leftTurnPoint.x)
+            if angle < Float.pi * 0.5 {
+                angle += Float.pi * 2
+            }
+            let clampedAngle = clamped(
+                angle,
+                min: Float.pi * 0.5,
+                max: Float.pi * 1.5
+            )
+            let turnProgress = (clampedAngle - (Float.pi * 0.5)) / Float.pi
+            return specification.straightLength
+                + turnArcLength
+                + specification.straightLength
+                + (turnProgress * turnArcLength)
+        }
+
+        if localPoint.z >= 0 {
+            return specification.straightLength
+                + turnArcLength
+                + (halfStraightLength - localPoint.x)
+        }
+
+        return localPoint.x + halfStraightLength
+    }
+
+    private func safeScaleComponent(_ value: Float) -> Float {
+        abs(value) > 0.0001 ? value : 1
     }
 }
 
@@ -215,10 +373,16 @@ struct RaceWorld: Equatable {
         if resolvedPlayerCar.transform == .identity {
             resolvedPlayerCar.transform = spawnPose.transform
         }
+        let resolvedTrackProjection = trackProjection ?? TrackProjectionState(
+            projection: track.project(
+                worldPosition: resolvedPlayerCar.transform.translation,
+                forwardHint: forwardVector(from: resolvedPlayerCar.transform)
+            )
+        )
 
         self.playerCar = resolvedPlayerCar
         self.track = track
-        self.trackProjection = trackProjection ?? TrackProjectionState(pose: spawnPose)
+        self.trackProjection = resolvedTrackProjection
         self.session = session
         self.camera = camera
         self.hud = hud
@@ -252,5 +416,22 @@ private func normalizedVector(
         x: vector.x / magnitude,
         y: vector.y / magnitude,
         z: vector.z / magnitude
+    )
+}
+
+private func dot(_ lhs: OvalTrackPoint2D, _ rhs: OvalTrackPoint2D) -> Float {
+    (lhs.x * rhs.x) + (lhs.z * rhs.z)
+}
+
+private func clamped(_ value: Float, min minimum: Float, max maximum: Float) -> Float {
+    Swift.min(Swift.max(value, minimum), maximum)
+}
+
+private func forwardVector(from transform: RenderTransform3D) -> RenderVector3 {
+    let yawRadians = transform.rotationEulerRadians.y
+    return RenderVector3(
+        x: cos(yawRadians),
+        y: 0,
+        z: -sin(yawRadians)
     )
 }

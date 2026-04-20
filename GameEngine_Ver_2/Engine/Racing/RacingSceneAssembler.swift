@@ -10,6 +10,26 @@ struct RacingSceneAssembler {
         blue: 0.12,
         alpha: 1
     )
+    private let playerVehicleAssetID: RenderMeshAssetID
+    private let playerVehicleLayout: VehicleMeshLayout?
+
+    init(
+        clearColor: RenderClearColor = RenderClearColor(
+            red: 0.07,
+            green: 0.09,
+            blue: 0.12,
+            alpha: 1
+        ),
+        playerVehicleAssetID: RenderMeshAssetID = .lowPolyCar1,
+        assetCatalog: MeshAssetCatalog? = nil
+    ) {
+        self.clearColor = clearColor
+        self.playerVehicleAssetID = playerVehicleAssetID
+        self.playerVehicleLayout = VehicleMeshLayout.resolve(
+            for: playerVehicleAssetID,
+            using: assetCatalog
+        )
+    }
 
     func makeRenderFrameSnapshot(from world: RaceWorld) -> RenderFrameSnapshot {
         let carPosition = world.playerCar.transform.translation
@@ -35,11 +55,25 @@ struct RacingSceneAssembler {
                 RenderMeshInstance(
                     assetID: world.playerCar.assetID,
                     transform: world.playerCar.transform,
-                    objectOverrides: [],
+                    objectOverrides: playerVehicleObjectOverrides(for: world.playerCar),
                     submeshOverrides: []
                 )
             ],
             triangle: nil
         )
+    }
+
+    private func playerVehicleObjectOverrides(for playerCar: PlayerCarState) -> [RenderMeshObjectOverride] {
+        let layout: VehicleMeshLayout?
+        if playerCar.assetID == playerVehicleAssetID {
+            layout = playerVehicleLayout
+        } else {
+            layout = VehicleMeshLayout.fallback(for: playerCar.assetID)
+        }
+
+        return layout?.objectOverrides(
+            wheelSpinRadians: playerCar.wheelSpinRadians,
+            frontWheelSteeringRadians: playerCar.frontWheelSteeringRadians
+        ) ?? []
     }
 }

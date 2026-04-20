@@ -12,59 +12,28 @@ final class CarPreviewEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
         var orbitHeight: Float
     }
 
-    private struct PreviewVehicleLayout {
-        var frontWheelObjectIDs: [String]
-        var rearWheelObjectIDs: [String]
-    }
-
     private struct PreviewVehiclePose {
         var wheelSpinRadians: Float = 0
         var frontWheelSteeringRadians: Float = 0
 
-        func objectOverrides(for layout: PreviewVehicleLayout?) -> [RenderMeshObjectOverride] {
-            guard let layout else {
-                return []
-            }
-
-            let frontWheelOverrides = layout.frontWheelObjectIDs.map { objectID in
-                RenderMeshObjectOverride(
-                    objectID: objectID,
-                    transform: wheelTransform(steeringRadians: frontWheelSteeringRadians)
-                )
-            }
-            let rearWheelOverrides = layout.rearWheelObjectIDs.map { objectID in
-                RenderMeshObjectOverride(
-                    objectID: objectID,
-                    transform: wheelTransform(steeringRadians: 0)
-                )
-            }
-
-            return frontWheelOverrides + rearWheelOverrides
-        }
-
-        private func wheelTransform(steeringRadians: Float) -> RenderTransform3D {
-            RenderTransform3D(
-                translation: .zero,
-                rotationEulerRadians: RenderVector3(
-                    x: 0,
-                    y: steeringRadians,
-                    z: wheelSpinRadians
-                ),
-                scale: .one
-            )
+        func objectOverrides(for layout: VehicleMeshLayout?) -> [RenderMeshObjectOverride] {
+            layout?.objectOverrides(
+                wheelSpinRadians: wheelSpinRadians,
+                frontWheelSteeringRadians: frontWheelSteeringRadians
+            ) ?? []
         }
     }
 
     private struct PreviewAssetDescriptor {
         var previewRig: PreviewRig
-        var previewVehicleLayout: PreviewVehicleLayout?
+        var previewVehicleLayout: VehicleMeshLayout?
     }
 
     private let clearColor: RenderClearColor
     private let carAssetID: RenderMeshAssetID
     private let orbitAngularVelocityRadiansPerSecond: Float
     private let previewRig: PreviewRig
-    private let previewVehicleLayout: PreviewVehicleLayout?
+    private let previewVehicleLayout: VehicleMeshLayout?
     private var previewVehiclePose = PreviewVehiclePose()
     private var orbitRadians: Float = .pi * 0.2
 
@@ -174,7 +143,7 @@ final class CarPreviewEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
                     orbitRadius: 6,
                     orbitHeight: 2.6
                 ),
-                previewVehicleLayout: nil
+                previewVehicleLayout: VehicleMeshLayout.fallback(for: assetID)
             )
         }
 
@@ -182,7 +151,8 @@ final class CarPreviewEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
             let asset = try assetCatalog.loadAsset(id: assetID.rawValue)
             return PreviewAssetDescriptor(
                 previewRig: makePreviewRig(from: asset.bounds),
-                previewVehicleLayout: makePreviewVehicleLayout(from: asset)
+                previewVehicleLayout: VehicleMeshLayout.inferred(from: asset)
+                    ?? VehicleMeshLayout.fallback(for: assetID)
             )
         } catch {
             NSLog(
@@ -196,7 +166,7 @@ final class CarPreviewEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
                     orbitRadius: 6,
                     orbitHeight: 2.6
                 ),
-                previewVehicleLayout: nil
+                previewVehicleLayout: VehicleMeshLayout.fallback(for: assetID)
             )
         }
     }
@@ -217,35 +187,5 @@ final class CarPreviewEngine: RenderableEngineCore, VirtualControlsAwareEngineCo
             orbitRadius: max(maxExtent * 1.8, 4.5),
             orbitHeight: max(center.y + sizeY * 0.9, 2)
         )
-    }
-
-    private static func makePreviewVehicleLayout(from asset: MeshRuntimeAsset) -> PreviewVehicleLayout? {
-        let wheelObjects = asset.objects
-            .filter(isWheelObject)
-            .sorted(by: { objectCenterX($0.bounds) > objectCenterX($1.bounds) })
-        guard wheelObjects.count >= 2 else {
-            return nil
-        }
-
-        let frontWheelCount = wheelObjects.count / 2
-        let frontWheelObjectIDs = wheelObjects.prefix(frontWheelCount).map(\.id)
-        let rearWheelObjectIDs = wheelObjects.dropFirst(frontWheelCount).map(\.id)
-        guard !frontWheelObjectIDs.isEmpty, !rearWheelObjectIDs.isEmpty else {
-            return nil
-        }
-
-        return PreviewVehicleLayout(
-            frontWheelObjectIDs: frontWheelObjectIDs,
-            rearWheelObjectIDs: rearWheelObjectIDs
-        )
-    }
-
-    private static func isWheelObject(_ object: MeshRuntimeObject) -> Bool {
-        let normalizedName = "\(object.id) \(object.displayName)".lowercased()
-        return normalizedName.contains("wheel") || normalizedName.contains("whell")
-    }
-
-    private static func objectCenterX(_ bounds: MeshBounds) -> Float {
-        (bounds.min.x + bounds.max.x) * 0.5
     }
 }
