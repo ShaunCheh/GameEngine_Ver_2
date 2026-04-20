@@ -17,6 +17,7 @@ final class SceneMetalRenderer: MetalComposableRenderer {
 
     private let trianglePipeline: TrianglePipeline
     private let meshPipeline: MeshPipeline
+    private let trajectoryPredictionPipeline: TrajectoryPredictionPipeline
     private let meshAssetStore: MeshAssetStore
     private var pendingFrame: PendingSceneMetalFrame?
 
@@ -25,12 +26,14 @@ final class SceneMetalRenderer: MetalComposableRenderer {
         assetCatalogResult: Result<MeshAssetCatalog, Error>
     ) {
         guard let trianglePipeline = TrianglePipeline(device: device),
-              let meshPipeline = MeshPipeline(device: device) else {
+              let meshPipeline = MeshPipeline(device: device),
+              let trajectoryPredictionPipeline = TrajectoryPredictionPipeline(device: device) else {
             return nil
         }
 
         self.trianglePipeline = trianglePipeline
         self.meshPipeline = meshPipeline
+        self.trajectoryPredictionPipeline = trajectoryPredictionPipeline
         self.meshAssetStore = MeshAssetStore(
             device: device,
             assetCatalogResult: assetCatalogResult
@@ -75,10 +78,12 @@ final class SceneMetalRenderer: MetalComposableRenderer {
         encoder.setViewport(metalViewport)
         encoder.setScissorRect(scissorRect)
 
-        if let renderFrameSnapshot = pendingFrame.renderFrameSnapshot,
+        let renderFrameSnapshot = pendingFrame.renderFrameSnapshot
+
+        if let renderFrameSnapshot,
            let camera = renderFrameSnapshot.camera,
-           !renderFrameSnapshot.meshInstances.isEmpty {
-            encodeMeshScene(
+           shouldEncodeScene(renderFrameSnapshot) {
+            encodeScene(
                 renderFrameSnapshot: renderFrameSnapshot,
                 camera: camera,
                 viewportRectPxTopLeft: clippedViewportRect,
@@ -89,7 +94,7 @@ final class SceneMetalRenderer: MetalComposableRenderer {
             return
         }
 
-        guard let triangle = pendingFrame.renderFrameSnapshot?.triangle else {
+        guard let triangle = renderFrameSnapshot?.triangle else {
             return
         }
 
@@ -167,10 +172,49 @@ final class SceneMetalRenderer: MetalComposableRenderer {
         }
     }
 
-    /// Mesh scene encoding stays separate from frame scheduling and present so
-    /// the same renderer can later absorb more mesh instances, track geometry,
-    /// shadows, or additional scene passes without changing runtime-facing frame
-    /// contracts or host-owned presentation rules.
+    private func shouldEncodeScene(_ renderFrameSnapshot: RenderFrameSnapshot) -> Bool {
+        !renderFrameSnapshot.meshInstances.isEmpty
+            || renderFrameSnapshot.predictedTrajectory != nil
+    }
+
+    /// Scene encoding stays separate from frame scheduling and present so the
+    /// same renderer can absorb more mesh instances and scene-space primitives
+    /// without changing runtime-facing frame contracts or host-owned
+    /// presentation rules.
+    private func encodeScene(
+        renderFrameSnapshot: RenderFrameSnapshot,
+        camera: RenderCamera3D,
+        viewportRectPxTopLeft: CGRect,
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat,
+        into encoder: MTLRenderCommandEncoder
+    ) {
+        if !renderFrameSnapshot.meshInstances.isEmpty {
+            encodeMeshScene(
+                renderFrameSnapshot: renderFrameSnapshot,
+                camera: camera,
+                viewportRectPxTopLeft: viewportRectPxTopLeft,
+                colorPixelFormat: colorPixelFormat,
+                depthStencilPixelFormat: depthStencilPixelFormat,
+                into: encoder
+            )
+        }
+
+        if let predictedTrajectory = renderFrameSnapshot.predictedTrajectory {
+            encodePredictedTrajectory(
+                predictedTrajectory: predictedTrajectory,
+                camera: camera,
+                viewportRectPxTopLeft: viewportRectPxTopLeft,
+                colorPixelFormat: colorPixelFormat,
+                depthStencilPixelFormat: depthStencilPixelFormat,
+                into: encoder
+            )
+        }
+    }
+
+    /// Mesh scene encoding stays separate from the shared scene orchestration so
+    /// later scene content such as predicted trajectories can be layered after
+    /// depth-writing mesh draws while reusing the same viewport and pass.
     private func encodeMeshScene(
         renderFrameSnapshot: RenderFrameSnapshot,
         camera: RenderCamera3D,
@@ -194,5 +238,23 @@ final class SceneMetalRenderer: MetalComposableRenderer {
                 into: encoder
             )
         }
+    }
+
+    private func encodePredictedTrajectory(
+        predictedTrajectory: RenderPredictedTrajectorySnapshot,
+        camera: RenderCamera3D,
+        viewportRectPxTopLeft: CGRect,
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat,
+        into encoder: MTLRenderCommandEncoder
+    ) {
+        trajectoryPredictionPipeline.encode(
+            predictedTrajectory: predictedTrajectory,
+            camera: camera,
+            viewportRectPxTopLeft: viewportRectPxTopLeft,
+            colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat,
+            into: encoder
+        )
     }
 }
