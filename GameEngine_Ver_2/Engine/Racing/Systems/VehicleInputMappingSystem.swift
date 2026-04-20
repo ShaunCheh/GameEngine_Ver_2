@@ -19,8 +19,9 @@ private enum RacingKeyboardKey {
 }
 
 /// Bridges the current input contracts into stable car-control fields on
-/// `PlayerCarState`. Stage 3 can swap the temporary joystick/button mapping for
-/// named analog sliders without forcing downstream vehicle systems to change.
+/// `PlayerCarState`. Stage 3 upgrades the virtual-controls side from a
+/// joystick/button model to named analog sliders without forcing downstream
+/// vehicle systems to learn platform-specific touch semantics.
 struct VehicleInputMappingSystem: RacingWorldSystem {
     func update(world: inout RaceWorld, context: RacingSystemContext) {
         guard world.session.phase != .finished else {
@@ -33,7 +34,8 @@ struct VehicleInputMappingSystem: RacingWorldSystem {
         let keyboardAxes = controlAxes(from: context.input)
         let virtualAxes = controlAxes(from: context.virtualControls)
 
-        let steering = context.virtualControls.joystick.isActive
+        let virtualSteeringState = context.virtualControls.axisState(for: .steering)
+        let steering = virtualSteeringState.isActive
             ? virtualAxes.steering
             : keyboardAxes.steering
         let throttle = max(keyboardAxes.throttle, virtualAxes.throttle)
@@ -75,9 +77,9 @@ struct VehicleInputMappingSystem: RacingWorldSystem {
         }
 
         return RacingControlAxes(
-            steering: Float(virtualControls.joystick.normalizedVector.dx),
-            throttle: virtualControls.buttonState(for: .primary).isPressed ? 1 : 0,
-            brake: virtualControls.buttonState(for: .secondary).isPressed ? 1 : 0
+            steering: Float(virtualControls.axisValue(for: .steering)),
+            throttle: Float(virtualControls.axisValue(for: .throttle)),
+            brake: Float(virtualControls.axisValue(for: .brake))
         )
     }
 

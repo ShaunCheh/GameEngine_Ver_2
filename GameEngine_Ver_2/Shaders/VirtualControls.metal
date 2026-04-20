@@ -20,6 +20,15 @@ struct VirtualControlsGlyphUniforms {
     float2 padding;
 };
 
+struct VirtualControlsRoundedRectUniforms {
+    float2 centerClip;
+    float2 halfSizeClip;
+    float2 halfSizePoints;
+    float4 fillColor;
+    float cornerRadiusPoints;
+    float3 padding;
+};
+
 struct VirtualControlsRasterizerData {
     float4 position [[position]];
     float2 localPosition;
@@ -34,6 +43,18 @@ vertex VirtualControlsRasterizerData virtualControlsCircleVertexMain(
     float2 localPosition = localPositions[vertexID];
     out.position = float4(uniforms.centerClip + localPosition * uniforms.radiusClip, 0.0, 1.0);
     out.localPosition = localPosition;
+    return out;
+}
+
+vertex VirtualControlsRasterizerData virtualControlsRoundedRectVertexMain(
+    constant float2 *localPositions [[buffer(0)]],
+    constant VirtualControlsRoundedRectUniforms& uniforms [[buffer(1)]],
+    uint vertexID [[vertex_id]]
+) {
+    VirtualControlsRasterizerData out;
+    float2 localPosition = localPositions[vertexID];
+    out.position = float4(uniforms.centerClip + localPosition * uniforms.halfSizeClip, 0.0, 1.0);
+    out.localPosition = localPosition * uniforms.halfSizePoints;
     return out;
 }
 
@@ -54,6 +75,33 @@ fragment float4 virtualControlsCircleFragmentMain(
         distanceFromCenter
     );
     float4 color = mix(uniforms.fillColor, uniforms.strokeColor, strokeMix);
+    color.a *= coverage;
+    return color;
+}
+
+static float roundedRectDistance(float2 point, float2 halfSize, float cornerRadius) {
+    float clampedCornerRadius = min(cornerRadius, min(halfSize.x, halfSize.y));
+    float2 innerHalfSize = max(halfSize - float2(clampedCornerRadius, clampedCornerRadius), float2(0.0));
+    float2 delta = abs(point) - innerHalfSize;
+    return length(max(delta, float2(0.0))) + min(max(delta.x, delta.y), 0.0) - clampedCornerRadius;
+}
+
+fragment float4 virtualControlsRoundedRectFragmentMain(
+    VirtualControlsRasterizerData in [[stage_in]],
+    constant VirtualControlsRoundedRectUniforms& uniforms [[buffer(0)]]
+) {
+    float distanceToEdge = roundedRectDistance(
+        in.localPosition,
+        uniforms.halfSizePoints,
+        uniforms.cornerRadiusPoints
+    );
+    float edge = max(fwidth(distanceToEdge), 1e-4);
+    float coverage = 1.0 - smoothstep(-edge, edge, distanceToEdge);
+    if (coverage <= 0.0) {
+        discard_fragment();
+    }
+
+    float4 color = uniforms.fillColor;
     color.a *= coverage;
     return color;
 }

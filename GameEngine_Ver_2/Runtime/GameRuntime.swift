@@ -509,7 +509,9 @@ final class GameRuntime {
             return false
         }
 
-        if virtualControls.joystick.isActive {
+        if virtualControls.axes.values.contains(where: { axisState in
+            axisState.isActive || axisState.pressedThisFrame || axisState.releasedThisFrame
+        }) {
             return true
         }
 
@@ -523,21 +525,29 @@ final class GameRuntime {
             return nil
         }
 
-        let joystick = virtualControls.joystick
-        let joystickSummary = String(
-            format: "joystick(active=%@ vector=(%.2f,%.2f) magnitude=%.2f)",
-            joystick.isActive.description,
-            joystick.normalizedVector.dx,
-            joystick.normalizedVector.dy,
-            joystick.magnitude
-        )
-        let buttonSummary = VirtualControlButtonKind.allCases.map { kind in
-            let state = virtualControls.buttonState(for: kind)
-            return "\(kind.rawValue)(down=\(state.isPressed) pressed=\(state.pressedThisFrame) released=\(state.releasedThisFrame))"
+        let axisSummary = VirtualAxisKind.allCases.map { kind in
+            let state = virtualControls.axisState(for: kind)
+            return String(
+                format: "%@(active=%@ value=%.2f)",
+                kind.rawValue,
+                state.isActive.description,
+                state.value
+            )
         }
         .joined(separator: ",")
+        let buttonKinds = Set(
+            (virtualControls.layout?.buttonLayouts.map(\.kind) ?? [])
+                + Array(virtualControls.buttons.keys)
+        )
+        let buttonSummary = buttonKinds
+            .sorted(by: { $0.rawValue < $1.rawValue })
+            .map { kind in
+                let state = virtualControls.buttonState(for: kind)
+                return "\(kind.rawValue)(down=\(state.isPressed) pressed=\(state.pressedThisFrame) released=\(state.releasedThisFrame))"
+            }
+            .joined(separator: ",")
         let consumedTouchIDs = virtualControls.consumedTouchIds.sorted().map(String.init).joined(separator: ",")
 
-        return "\(joystickSummary) buttons=[\(buttonSummary)] consumedTouchIds=[\(consumedTouchIDs)]"
+        return "axes=[\(axisSummary)] buttons=[\(buttonSummary)] consumedTouchIds=[\(consumedTouchIDs)]"
     }
 }

@@ -37,49 +37,56 @@ final class UIViewVirtualControlsOverlayView: UIView {
             return
         }
 
-        drawJoystick(layout: layout)
+        drawAxisSliders(layout: layout)
         drawButtons(layout: layout)
     }
 
-    private func drawJoystick(layout: VirtualControlsLayout) {
-        let baseRect = CGRect(
-            x: layout.joystickBaseCenter.x - layout.joystickBaseRadius,
-            y: layout.joystickBaseCenter.y - layout.joystickBaseRadius,
-            width: layout.joystickBaseRadius * 2,
-            height: layout.joystickBaseRadius * 2
-        )
+    private func drawAxisSliders(layout: VirtualControlsLayout) {
+        for axisLayout in layout.axisSliderLayouts {
+            let axisState = state.axisState(for: axisLayout.kind)
+            let slotPath = UIBezierPath(
+                roundedRect: axisLayout.slotFrame,
+                cornerRadius: min(axisLayout.slotFrame.width, axisLayout.slotFrame.height) * 0.5
+            )
+            UIColor(white: 0.35, alpha: 0.18).setFill()
+            slotPath.fill()
+            UIColor(white: 0.28, alpha: 0.42).setStroke()
+            slotPath.lineWidth = 2
+            slotPath.stroke()
 
-        let inactiveFillColor = UIColor(white: 0.35, alpha: 0.18)
-        let inactiveStrokeColor = UIColor(white: 0.28, alpha: 0.42)
-        let baseFillColor = inactiveFillColor
-        let baseStrokeColor = inactiveStrokeColor
-        let basePath = UIBezierPath(ovalIn: baseRect)
-        baseFillColor.setFill()
-        basePath.fill()
-        baseStrokeColor.setStroke()
-        basePath.lineWidth = 2
-        basePath.stroke()
+            if let fillFrame = axisLayout.activeFillFrame(for: axisState.value) {
+                let fillPath = UIBezierPath(
+                    roundedRect: fillFrame,
+                    cornerRadius: min(fillFrame.width, fillFrame.height) * 0.5
+                )
+                axisAccentColor(for: axisLayout.kind).withAlphaComponent(0.34).setFill()
+                fillPath.fill()
+            }
 
-        let knobCenter = state.joystick.isActive ? state.joystick.knobPosition : layout.joystickBaseCenter
-        let knobRect = CGRect(
-            x: knobCenter.x - layout.joystickKnobRadius,
-            y: knobCenter.y - layout.joystickKnobRadius,
-            width: layout.joystickKnobRadius * 2,
-            height: layout.joystickKnobRadius * 2
-        )
+            let knobCenter = axisState.thumbCenter == .zero
+                ? axisLayout.thumbCenter(for: axisLayout.neutralValue)
+                : axisState.thumbCenter
+            let knobRect = CGRect(
+                x: knobCenter.x - axisLayout.thumbRadius,
+                y: knobCenter.y - axisLayout.thumbRadius,
+                width: axisLayout.thumbRadius * 2,
+                height: axisLayout.thumbRadius * 2
+            )
+            let knobPath = UIBezierPath(ovalIn: knobRect)
+            let accentColor = axisAccentColor(for: axisLayout.kind)
+            let knobFillColor = axisState.isActive
+                ? accentColor.withAlphaComponent(0.35)
+                : UIColor(white: 0.32, alpha: 0.26)
+            let knobStrokeColor = axisState.isActive
+                ? accentColor.withAlphaComponent(0.82)
+                : UIColor(white: 0.26, alpha: 0.48)
 
-        let knobFillColor = state.joystick.isActive
-            ? UIColor.systemCyan.withAlphaComponent(0.35)
-            : UIColor(white: 0.32, alpha: 0.26)
-        let knobStrokeColor = state.joystick.isActive
-            ? UIColor.systemCyan.withAlphaComponent(0.78)
-            : UIColor(white: 0.26, alpha: 0.48)
-        let knobPath = UIBezierPath(ovalIn: knobRect)
-        knobFillColor.setFill()
-        knobPath.fill()
-        knobStrokeColor.setStroke()
-        knobPath.lineWidth = 2
-        knobPath.stroke()
+            knobFillColor.setFill()
+            knobPath.fill()
+            knobStrokeColor.setStroke()
+            knobPath.lineWidth = 2
+            knobPath.stroke()
+        }
     }
 
     private func drawButtons(layout: VirtualControlsLayout) {
@@ -120,6 +127,17 @@ final class UIViewVirtualControlsOverlayView: UIView {
                 height: labelSize.height
             )
             label.draw(in: labelRect, withAttributes: attributes)
+        }
+    }
+
+    private func axisAccentColor(for kind: VirtualAxisKind) -> UIColor {
+        switch kind {
+        case .steering:
+            return .systemCyan
+        case .throttle:
+            return .systemGreen
+        case .brake:
+            return .systemOrange
         }
     }
 }

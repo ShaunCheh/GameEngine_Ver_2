@@ -5,11 +5,11 @@ import Foundation
 final class VirtualControlsSystem: RuntimeFrameInputConsumer {
     struct Configuration {
         var handedness: VirtualControlsHandedness = .leftMovementRightActions
-        var joystickDeadZoneRatio: CGFloat = 0.22
+        var steeringDeadZoneRatio: CGFloat = 0.12
     }
 
     private let configuration: Configuration
-    private var joystickTouchID: Int?
+    private var axisTouchIDs: [VirtualAxisKind: Int] = [:]
     private var buttonTouchIDs: [VirtualControlButtonKind: Int] = [:]
 
     private(set) var currentState: VirtualControlsState = .disabled
@@ -40,6 +40,7 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
             context.gameplayInput = context.rawInput
             return
         }
+        let previousAxisTouchIDs = axisTouchIDs
         let previousButtonTouchIDs = buttonTouchIDs
         var consumedTouchIDs: Set<Int> = []
 
@@ -49,9 +50,10 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
             consumedTouchIDs: &consumedTouchIDs
         )
 
-        let joystickState = buildJoystickState(
+        let axisStates = buildAxisStates(
             inputFrame: context.rawInput,
             layout: layout,
+            previousAxisTouchIDs: previousAxisTouchIDs,
             consumedTouchIDs: &consumedTouchIDs
         )
         let buttonStates = buildButtonStates(
@@ -62,7 +64,7 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
         )
 
         var state = VirtualControlsState.idle(layout: layout)
-        state.joystick = joystickState
+        state.axes = axisStates
         state.buttons = buttonStates
         state.consumedTouchIds = consumedTouchIDs
 
@@ -80,7 +82,7 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
         consumedTouchIDs: inout Set<Int>
     ) {
         for touch in beganTouches.sorted(by: { $0.id < $1.id }) {
-            if captureJoystickTouchIfNeeded(touch, layout: layout) {
+            if captureAxisTouchIfNeeded(touch, layout: layout) {
                 consumedTouchIDs.insert(touch.id)
                 continue
             }
@@ -91,17 +93,19 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
         }
     }
 
-    private func captureJoystickTouchIfNeeded(_ touch: TouchPoint, layout: VirtualControlsLayout) -> Bool {
-        guard joystickTouchID == nil else {
-            return false
+    private func captureAxisTouchIfNeeded(_ touch: TouchPoint, layout: VirtualControlsLayout) -> Bool {
+        for axisLayout in layout.axisSliderLayouts {
+            guard axisTouchIDs[axisLayout.kind] == nil else {
+                continue
+            }
+
+            if axisLayout.activationFrame.contains(touch.location) {
+                axisTouchIDs[axisLayout.kind] = touch.id
+                return true
+            }
         }
 
-        guard layout.joystickActivationFrame.contains(touch.location) else {
-            return false
-        }
-
-        joystickTouchID = touch.id
-        return true
+        return false
     }
 
     private func captureButtonTouchIfNeeded(_ touch: TouchPoint, layout: VirtualControlsLayout) -> Bool {
@@ -119,75 +123,58 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
         return false
     }
 
-    private func buildJoystickState(
+    private func buildAxisStates(
         inputFrame: InputFrame,
         layout: VirtualControlsLayout,
+        previousAxisTouchIDs: [VirtualAxisKind: Int],
         consumedTouchIDs: inout Set<Int>
-    ) -> VirtualJoystickState {
-        let state = VirtualJoystickState(
-            touchID: nil,
-            knobPosition: layout.joystickBaseCenter,
-            displacement: .zero,
-            normalizedVector: .zero,
-            magnitude: 0,
-            isActive: false
-        )
+    ) -> [VirtualAxisKind: VirtualAxisSliderState] {
+        var states: [VirtualAxisKind: VirtualAxisSliderState] = [:]
 
-        guard let joystickTouchID else {
-            return state
-        }
-
-        if let activeTouch = activeTouch(in: inputFrame, id: joystickTouchID) {
-            consumedTouchIDs.insert(joystickTouchID)
-
-            let rawDisplacement = CGVector(
-                dx: activeTouch.location.x - layout.joystickBaseCenter.x,
-                dy: activeTouch.location.y - layout.joystickBaseCenter.y
+        for axisLayout in layout.axisSliderLayouts {
+            let kind = axisLayout.kind
+            let previousTouchID = previousAxisTouchIDs[kind]
+            var currentTouchID = axisTouchIDs[kind]
+            var state = VirtualAxisSliderState(
+                kind: kind,
+                value: axisLayout.neutralValue,
+                thumbCenter: axisLayout.thumbCenter(for: axisLayout.neutralValue)
             )
-            let clampedDisplacement = clamped(
-                vector: rawDisplacement,
-                maxLength: layout.joystickBaseRadius
-            )
-            let displacementLength = length(of: clampedDisplacement)
-            let deadZoneDistance = layout.joystickBaseRadius * configuration.joystickDeadZoneRatio
-            let normalizedVector: CGVector
-            let magnitude: CGFloat
 
-            if displacementLength > deadZoneDistance {
-                let direction = normalized(clampedDisplacement)
-                magnitude = min(
-                    (displacementLength - deadZoneDistance)
-                        / max(layout.joystickBaseRadius - deadZoneDistance, 0.001),
-                    1
-                )
-                normalizedVector = CGVector(
-                    dx: direction.dx * magnitude,
-                    dy: direction.dy * magnitude
-                )
-            } else {
-                magnitude = 0
-                normalizedVector = .zero
+            if let trackedTouchID = currentTouchID {
+                if let activeTouch = activeTouch(in: inputFrame, id: trackedTouchID) {
+                    consumedTouchIDs.insert(trackedTouchID)
+                    let rawValue = axisLayout.value(for: activeTouch.location)
+                    let resolvedValue = adjustedValue(
+                        rawValue,
+                        for: kind
+                    )
+                    state.touchID = trackedTouchID
+                    state.value = resolvedValue
+                    state.thumbCenter = axisLayout.thumbCenter(for: resolvedValue)
+                    state.isActive = true
+                } else {
+                    if frameContainsTouchTermination(inputFrame, id: trackedTouchID) {
+                        consumedTouchIDs.insert(trackedTouchID)
+                    }
+                    axisTouchIDs.removeValue(forKey: kind)
+                    currentTouchID = nil
+                }
             }
 
-            return VirtualJoystickState(
-                touchID: joystickTouchID,
-                knobPosition: CGPoint(
-                    x: layout.joystickBaseCenter.x + clampedDisplacement.dx,
-                    y: layout.joystickBaseCenter.y + clampedDisplacement.dy
-                ),
-                displacement: clampedDisplacement,
-                normalizedVector: normalizedVector,
-                magnitude: magnitude,
-                isActive: true
-            )
+            if currentTouchID == nil {
+                state.touchID = nil
+                state.value = axisLayout.neutralValue
+                state.thumbCenter = axisLayout.thumbCenter(for: axisLayout.neutralValue)
+                state.isActive = false
+            }
+
+            state.pressedThisFrame = previousTouchID == nil && currentTouchID != nil
+            state.releasedThisFrame = previousTouchID != nil && currentTouchID == nil
+            states[kind] = state
         }
 
-        if frameContainsTouchTermination(inputFrame, id: joystickTouchID) {
-            consumedTouchIDs.insert(joystickTouchID)
-        }
-
-        self.joystickTouchID = nil
-        return state
+        return states
     }
 
     private func buildButtonStates(
@@ -230,6 +217,28 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
         return states
     }
 
+    private func adjustedValue(
+        _ rawValue: CGFloat,
+        for axisKind: VirtualAxisKind
+    ) -> CGFloat {
+        switch axisKind {
+        case .steering:
+            let magnitude = abs(rawValue)
+            guard magnitude > configuration.steeringDeadZoneRatio else {
+                return 0
+            }
+
+            let scaledMagnitude = min(
+                (magnitude - configuration.steeringDeadZoneRatio)
+                    / max(1 - configuration.steeringDeadZoneRatio, 0.001),
+                1
+            )
+            return rawValue.sign == .minus ? -scaledMagnitude : scaledMagnitude
+        case .throttle, .brake:
+            return rawValue
+        }
+    }
+
     private func filteredInputFrame(
         from inputFrame: InputFrame,
         excludingTouchIDs consumedTouchIDs: Set<Int>
@@ -257,34 +266,13 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
     }
 
     private func distance(from lhs: CGPoint, to rhs: CGPoint) -> CGFloat {
-        length(of: CGVector(dx: lhs.x - rhs.x, dy: lhs.y - rhs.y))
-    }
-
-    private func length(of vector: CGVector) -> CGFloat {
-        sqrt(vector.dx * vector.dx + vector.dy * vector.dy)
-    }
-
-    private func normalized(_ vector: CGVector) -> CGVector {
-        let vectorLength = length(of: vector)
-        guard vectorLength > 0 else {
-            return .zero
-        }
-
-        return CGVector(dx: vector.dx / vectorLength, dy: vector.dy / vectorLength)
-    }
-
-    private func clamped(vector: CGVector, maxLength: CGFloat) -> CGVector {
-        let vectorLength = length(of: vector)
-        guard vectorLength > maxLength, vectorLength > 0 else {
-            return vector
-        }
-
-        let scale = maxLength / vectorLength
-        return CGVector(dx: vector.dx * scale, dy: vector.dy * scale)
+        let dx = lhs.x - rhs.x
+        let dy = lhs.y - rhs.y
+        return sqrt(dx * dx + dy * dy)
     }
 
     private func reset() {
-        joystickTouchID = nil
+        axisTouchIDs.removeAll(keepingCapacity: true)
         buttonTouchIDs.removeAll(keepingCapacity: true)
         currentState = .disabled
     }

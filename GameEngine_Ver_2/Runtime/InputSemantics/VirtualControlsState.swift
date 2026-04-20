@@ -1,15 +1,32 @@
 import CoreGraphics
 import Foundation
 
-struct VirtualJoystickState: Equatable {
+struct VirtualAxisSliderState: Equatable {
+    var kind: VirtualAxisKind
     var touchID: Int?
-    var knobPosition: CGPoint = .zero
-    var displacement: CGVector = .zero
-    var normalizedVector: CGVector = .zero
-    var magnitude: CGFloat = 0
+    var value: CGFloat = 0
+    var thumbCenter: CGPoint = .zero
     var isActive = false
+    var pressedThisFrame = false
+    var releasedThisFrame = false
 
-    static let inactive = VirtualJoystickState()
+    init(
+        kind: VirtualAxisKind,
+        touchID: Int? = nil,
+        value: CGFloat = 0,
+        thumbCenter: CGPoint = .zero,
+        isActive: Bool = false,
+        pressedThisFrame: Bool = false,
+        releasedThisFrame: Bool = false
+    ) {
+        self.kind = kind
+        self.touchID = touchID
+        self.value = value
+        self.thumbCenter = thumbCenter
+        self.isActive = isActive
+        self.pressedThisFrame = pressedThisFrame
+        self.releasedThisFrame = releasedThisFrame
+    }
 }
 
 struct VirtualControlButtonState: Equatable {
@@ -27,12 +44,24 @@ struct VirtualControlButtonState: Equatable {
 struct VirtualControlsState: Equatable {
     var isEnabled = false
     var layout: VirtualControlsLayout?
-    var joystick: VirtualJoystickState = .inactive
-    var buttons: [VirtualControlButtonKind: VirtualControlButtonState] = defaultButtons()
+    var axes: [VirtualAxisKind: VirtualAxisSliderState] = [:]
+    var buttons: [VirtualControlButtonKind: VirtualControlButtonState] = [:]
     var consumedTouchIds: Set<Int> = []
 
     var isAnyControlActive: Bool {
-        joystick.isActive || buttons.values.contains(where: { $0.isPressed })
+        axes.values.contains(where: { $0.isActive })
+            || buttons.values.contains(where: { $0.isPressed })
+    }
+
+    func axisState(for kind: VirtualAxisKind) -> VirtualAxisSliderState {
+        guard let axisState = axes[kind] else {
+            return VirtualAxisSliderState(kind: kind, value: kind.neutralValue)
+        }
+        return axisState
+    }
+
+    func axisValue(for kind: VirtualAxisKind) -> CGFloat {
+        axisState(for: kind).value
     }
 
     func buttonState(for kind: VirtualControlButtonKind) -> VirtualControlButtonState {
@@ -45,23 +74,36 @@ struct VirtualControlsState: Equatable {
         VirtualControlsState(
             isEnabled: true,
             layout: layout,
-            joystick: VirtualJoystickState(
-                touchID: nil,
-                knobPosition: layout.joystickBaseCenter,
-                displacement: .zero,
-                normalizedVector: .zero,
-                magnitude: 0,
-                isActive: false
-            ),
-            buttons: defaultButtons(),
+            axes: defaultAxes(for: layout),
+            buttons: defaultButtons(for: layout),
             consumedTouchIds: []
         )
     }
 
-    private static func defaultButtons() -> [VirtualControlButtonKind: VirtualControlButtonState] {
+    private static func defaultAxes(for layout: VirtualControlsLayout) -> [VirtualAxisKind: VirtualAxisSliderState] {
         Dictionary(
-            uniqueKeysWithValues: VirtualControlButtonKind.allCases.map { kind in
-                (kind, VirtualControlButtonState(kind: kind))
+            uniqueKeysWithValues: layout.axisSliderLayouts.map { axisLayout in
+                let neutralValue = axisLayout.neutralValue
+                return (
+                    axisLayout.kind,
+                    VirtualAxisSliderState(
+                        kind: axisLayout.kind,
+                        value: neutralValue,
+                        thumbCenter: axisLayout.thumbCenter(for: neutralValue),
+                        isActive: false
+                    )
+                )
+            }
+        )
+    }
+
+    private static func defaultButtons(for layout: VirtualControlsLayout) -> [VirtualControlButtonKind: VirtualControlButtonState] {
+        Dictionary(
+            uniqueKeysWithValues: layout.buttonLayouts.map { buttonLayout in
+                (
+                    buttonLayout.kind,
+                    VirtualControlButtonState(kind: buttonLayout.kind)
+                )
             }
         )
     }

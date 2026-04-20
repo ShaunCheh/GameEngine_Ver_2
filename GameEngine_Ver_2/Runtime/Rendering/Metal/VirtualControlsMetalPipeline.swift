@@ -20,12 +20,27 @@ private struct VirtualControlsGlyphUniforms {
     var padding: SIMD2<Float> = .zero
 }
 
+private struct VirtualControlsRoundedRectUniforms {
+    var centerClip: SIMD2<Float>
+    var halfSizeClip: SIMD2<Float>
+    var halfSizePoints: SIMD2<Float>
+    var fillColor: SIMD4<Float>
+    var cornerRadiusPoints: Float
+    var padding: SIMD3<Float> = .zero
+}
+
 private struct VirtualControlCirclePrimitive {
     var center: CGPoint
     var radius: CGFloat
     var fillColor: SIMD4<Float>
     var strokeColor: SIMD4<Float>
     var strokeWidth: CGFloat
+}
+
+private struct VirtualControlRoundedRectPrimitive {
+    var frame: CGRect
+    var cornerRadius: CGFloat
+    var fillColor: SIMD4<Float>
 }
 
 @MainActor
@@ -35,6 +50,8 @@ final class VirtualControlsMetalPipeline {
     private enum ShaderFunctionName {
         static let circleVertex = "virtualControlsCircleVertexMain"
         static let circleFragment = "virtualControlsCircleFragmentMain"
+        static let roundedRectVertex = "virtualControlsRoundedRectVertexMain"
+        static let roundedRectFragment = "virtualControlsRoundedRectFragmentMain"
         static let glyphVertex = "virtualControlsGlyphVertexMain"
         static let glyphFragment = "virtualControlsGlyphFragmentMain"
     }
@@ -54,16 +71,21 @@ final class VirtualControlsMetalPipeline {
     private let device: MTLDevice
     private let circleVertexFunction: MTLFunction
     private let circleFragmentFunction: MTLFunction
+    private let roundedRectVertexFunction: MTLFunction
+    private let roundedRectFragmentFunction: MTLFunction
     private let glyphVertexFunction: MTLFunction
     private let glyphFragmentFunction: MTLFunction
     private let overlayDepthStencilState: MTLDepthStencilState
     private var circlePipelineStates: [UInt: MTLRenderPipelineState] = [:]
+    private var roundedRectPipelineStates: [UInt: MTLRenderPipelineState] = [:]
     private var glyphPipelineStates: [UInt: MTLRenderPipelineState] = [:]
 
     init?(device: MTLDevice) {
         guard let library = device.makeDefaultLibrary(),
               let circleVertexFunction = library.makeFunction(name: ShaderFunctionName.circleVertex),
               let circleFragmentFunction = library.makeFunction(name: ShaderFunctionName.circleFragment),
+              let roundedRectVertexFunction = library.makeFunction(name: ShaderFunctionName.roundedRectVertex),
+              let roundedRectFragmentFunction = library.makeFunction(name: ShaderFunctionName.roundedRectFragment),
               let glyphVertexFunction = library.makeFunction(name: ShaderFunctionName.glyphVertex),
               let glyphFragmentFunction = library.makeFunction(name: ShaderFunctionName.glyphFragment),
               let overlayDepthStencilState = Self.makeOverlayDepthStencilState(device: device) else {
@@ -74,6 +96,8 @@ final class VirtualControlsMetalPipeline {
         self.device = device
         self.circleVertexFunction = circleVertexFunction
         self.circleFragmentFunction = circleFragmentFunction
+        self.roundedRectVertexFunction = roundedRectVertexFunction
+        self.roundedRectFragmentFunction = roundedRectFragmentFunction
         self.glyphVertexFunction = glyphVertexFunction
         self.glyphFragmentFunction = glyphFragmentFunction
         self.overlayDepthStencilState = overlayDepthStencilState
@@ -100,20 +124,32 @@ final class VirtualControlsMetalPipeline {
         // Keep the controls above the 3D scene without writing or testing depth.
         encoder.setDepthStencilState(overlayDepthStencilState)
 
-        encodeCircle(
-            primitive: joystickBasePrimitive(layout: layout),
-            presentation: presentation,
-            colorPixelFormat: colorPixelFormat,
-            depthStencilPixelFormat: depthStencilPixelFormat,
-            into: encoder
-        )
-        encodeCircle(
-            primitive: joystickKnobPrimitive(virtualControls: virtualControls, layout: layout),
-            presentation: presentation,
-            colorPixelFormat: colorPixelFormat,
-            depthStencilPixelFormat: depthStencilPixelFormat,
-            into: encoder
-        )
+        for axisLayout in layout.axisSliderLayouts {
+            let axisState = virtualControls.axisState(for: axisLayout.kind)
+            encodeRoundedRect(
+                primitive: slotPrimitive(for: axisLayout),
+                presentation: presentation,
+                colorPixelFormat: colorPixelFormat,
+                depthStencilPixelFormat: depthStencilPixelFormat,
+                into: encoder
+            )
+            if let fillPrimitive = axisFillPrimitive(axisLayout: axisLayout, axisState: axisState) {
+                encodeRoundedRect(
+                    primitive: fillPrimitive,
+                    presentation: presentation,
+                    colorPixelFormat: colorPixelFormat,
+                    depthStencilPixelFormat: depthStencilPixelFormat,
+                    into: encoder
+                )
+            }
+            encodeCircle(
+                primitive: axisThumbPrimitive(axisLayout: axisLayout, axisState: axisState),
+                presentation: presentation,
+                colorPixelFormat: colorPixelFormat,
+                depthStencilPixelFormat: depthStencilPixelFormat,
+                into: encoder
+            )
+        }
 
         for buttonLayout in layout.buttonLayouts {
             let buttonState = virtualControls.buttonState(for: buttonLayout.kind)
@@ -153,33 +189,29 @@ final class VirtualControlsMetalPipeline {
         }
 
         encoder.setRenderPipelineState(pipelineState)
-        Self.quadLocalPositions.withUnsafeBufferPointer { vertexBuffer in
-            guard let baseAddress = vertexBuffer.baseAddress else {
-                return
-            }
+        setQuadVertices(on: encoder)
+        setUniforms(uniforms, on: encoder)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.quadLocalPositions.count)
+    }
 
-            encoder.setVertexBytes(
-                baseAddress,
-                length: vertexBuffer.count * MemoryLayout<SIMD2<Float>>.stride,
-                index: 0
-            )
+    private func encodeRoundedRect(
+        primitive: VirtualControlRoundedRectPrimitive,
+        presentation: PresentationState,
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat,
+        into encoder: MTLRenderCommandEncoder
+    ) {
+        guard let pipelineState = roundedRectPipelineState(
+            colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat
+        ),
+              let uniforms = roundedRectUniforms(for: primitive, presentation: presentation) else {
+            return
         }
-        withUnsafeBytes(of: uniforms) { uniformBytes in
-            guard let baseAddress = uniformBytes.baseAddress else {
-                return
-            }
 
-            encoder.setVertexBytes(
-                baseAddress,
-                length: uniformBytes.count,
-                index: 1
-            )
-            encoder.setFragmentBytes(
-                baseAddress,
-                length: uniformBytes.count,
-                index: 0
-            )
-        }
+        encoder.setRenderPipelineState(pipelineState)
+        setQuadVertices(on: encoder)
+        setUniforms(uniforms, on: encoder)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.quadLocalPositions.count)
     }
 
@@ -208,6 +240,12 @@ final class VirtualControlsMetalPipeline {
         }
 
         encoder.setRenderPipelineState(pipelineState)
+        setQuadVertices(on: encoder)
+        setUniforms(uniforms, on: encoder)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.quadLocalPositions.count)
+    }
+
+    private func setQuadVertices(on encoder: MTLRenderCommandEncoder) {
         Self.quadLocalPositions.withUnsafeBufferPointer { vertexBuffer in
             guard let baseAddress = vertexBuffer.baseAddress else {
                 return
@@ -219,6 +257,9 @@ final class VirtualControlsMetalPipeline {
                 index: 0
             )
         }
+    }
+
+    private func setUniforms<Uniforms>(_ uniforms: Uniforms, on encoder: MTLRenderCommandEncoder) {
         withUnsafeBytes(of: uniforms) { uniformBytes in
             guard let baseAddress = uniformBytes.baseAddress else {
                 return
@@ -235,7 +276,6 @@ final class VirtualControlsMetalPipeline {
                 index: 0
             )
         }
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.quadLocalPositions.count)
     }
 
     private func circlePipelineState(
@@ -264,6 +304,36 @@ final class VirtualControlsMetalPipeline {
             return pipelineState
         } catch {
             assertionFailure("VirtualControlsMetalPipeline failed to create circle pipeline state: \(error)")
+            return nil
+        }
+    }
+
+    private func roundedRectPipelineState(
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat
+    ) -> MTLRenderPipelineState? {
+        let cacheKey = cacheKey(
+            colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat
+        )
+        if let pipelineState = roundedRectPipelineStates[cacheKey] {
+            return pipelineState
+        }
+
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.label = "VirtualControlsMetalPipeline.RoundedRect.\(colorPixelFormat.rawValue).\(depthStencilPixelFormat.rawValue)"
+        descriptor.vertexFunction = roundedRectVertexFunction
+        descriptor.fragmentFunction = roundedRectFragmentFunction
+        descriptor.colorAttachments[0].pixelFormat = colorPixelFormat
+        descriptor.depthAttachmentPixelFormat = depthStencilPixelFormat
+        configureAlphaBlending(for: descriptor.colorAttachments[0])
+
+        do {
+            let pipelineState = try device.makeRenderPipelineState(descriptor: descriptor)
+            roundedRectPipelineStates[cacheKey] = pipelineState
+            return pipelineState
+        } catch {
+            assertionFailure("VirtualControlsMetalPipeline failed to create rounded-rect pipeline state: \(error)")
             return nil
         }
     }
@@ -327,31 +397,46 @@ final class VirtualControlsMetalPipeline {
         attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
     }
 
-    private func joystickBasePrimitive(layout: VirtualControlsLayout) -> VirtualControlCirclePrimitive {
-        VirtualControlCirclePrimitive(
-            center: layout.joystickBaseCenter,
-            radius: layout.joystickBaseRadius,
-            fillColor: rgba(0.35, 0.35, 0.35, 0.18),
-            strokeColor: rgba(0.28, 0.28, 0.28, 0.42),
-            strokeWidth: 2
+    private func slotPrimitive(for axisLayout: VirtualAxisSliderLayout) -> VirtualControlRoundedRectPrimitive {
+        VirtualControlRoundedRectPrimitive(
+            frame: axisLayout.slotFrame,
+            cornerRadius: min(axisLayout.slotFrame.width, axisLayout.slotFrame.height) * 0.5,
+            fillColor: rgba(0.35, 0.35, 0.35, 0.18)
         )
     }
 
-    private func joystickKnobPrimitive(
-        virtualControls: VirtualControlsState,
-        layout: VirtualControlsLayout
+    private func axisFillPrimitive(
+        axisLayout: VirtualAxisSliderLayout,
+        axisState: VirtualAxisSliderState
+    ) -> VirtualControlRoundedRectPrimitive? {
+        guard let fillFrame = axisLayout.activeFillFrame(for: axisState.value) else {
+            return nil
+        }
+
+        return VirtualControlRoundedRectPrimitive(
+            frame: fillFrame,
+            cornerRadius: min(fillFrame.width, fillFrame.height) * 0.5,
+            fillColor: axisAccentColor(for: axisLayout.kind, alpha: 0.34)
+        )
+    }
+
+    private func axisThumbPrimitive(
+        axisLayout: VirtualAxisSliderLayout,
+        axisState: VirtualAxisSliderState
     ) -> VirtualControlCirclePrimitive {
-        let knobCenter = virtualControls.joystick.isActive ? virtualControls.joystick.knobPosition : layout.joystickBaseCenter
-        let fillColor = virtualControls.joystick.isActive
-            ? rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, 0.35)
+        let thumbCenter = axisState.thumbCenter == .zero
+            ? axisLayout.thumbCenter(for: axisLayout.neutralValue)
+            : axisState.thumbCenter
+        let fillColor = axisState.isActive
+            ? axisAccentColor(for: axisLayout.kind, alpha: 0.35)
             : rgba(0.32, 0.32, 0.32, 0.26)
-        let strokeColor = virtualControls.joystick.isActive
-            ? rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, 0.78)
+        let strokeColor = axisState.isActive
+            ? axisAccentColor(for: axisLayout.kind, alpha: 0.82)
             : rgba(0.26, 0.26, 0.26, 0.48)
 
         return VirtualControlCirclePrimitive(
-            center: knobCenter,
-            radius: layout.joystickKnobRadius,
+            center: thumbCenter,
+            radius: axisLayout.thumbRadius,
             fillColor: fillColor,
             strokeColor: strokeColor,
             strokeWidth: 2
@@ -393,6 +478,17 @@ final class VirtualControlsMetalPipeline {
         }
     }
 
+    private func axisAccentColor(for kind: VirtualAxisKind, alpha: Float) -> SIMD4<Float> {
+        switch kind {
+        case .steering:
+            return rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, alpha)
+        case .throttle:
+            return rgba(52.0 / 255.0, 199.0 / 255.0, 89.0 / 255.0, alpha)
+        case .brake:
+            return rgba(1, 149.0 / 255.0, 0, alpha)
+        }
+    }
+
     private func circleUniforms(
         for primitive: VirtualControlCirclePrimitive,
         presentation: PresentationState
@@ -413,6 +509,32 @@ final class VirtualControlsMetalPipeline {
         )
     }
 
+    private func roundedRectUniforms(
+        for primitive: VirtualControlRoundedRectPrimitive,
+        presentation: PresentationState
+    ) -> VirtualControlsRoundedRectUniforms? {
+        guard primitive.frame.width > 0,
+              primitive.frame.height > 0,
+              let centerClip = clipPoint(
+                  for: CGPoint(x: primitive.frame.midX, y: primitive.frame.midY),
+                  presentation: presentation
+              ),
+              let halfSizeClip = clipHalfSize(
+                  for: CGSize(width: primitive.frame.width * 0.5, height: primitive.frame.height * 0.5),
+                  presentation: presentation
+              ) else {
+            return nil
+        }
+
+        return VirtualControlsRoundedRectUniforms(
+            centerClip: centerClip,
+            halfSizeClip: halfSizeClip,
+            halfSizePoints: SIMD2(Float(primitive.frame.width * 0.5), Float(primitive.frame.height * 0.5)),
+            fillColor: primitive.fillColor,
+            cornerRadiusPoints: Float(min(primitive.cornerRadius, min(primitive.frame.width, primitive.frame.height) * 0.5))
+        )
+    }
+
     private func glyphUniforms(
         kind: GlyphKind,
         center: CGPoint,
@@ -422,7 +544,10 @@ final class VirtualControlsMetalPipeline {
     ) -> VirtualControlsGlyphUniforms? {
         guard size > 0,
               let centerClip = clipPoint(for: center, presentation: presentation),
-              let halfSizeClip = clipHalfExtent(for: size / 2, presentation: presentation) else {
+              let halfSizeClip = clipHalfSize(
+                  for: CGSize(width: size * 0.5, height: size * 0.5),
+                  presentation: presentation
+              ) else {
             return nil
         }
 
@@ -464,11 +589,21 @@ final class VirtualControlsMetalPipeline {
         )
     }
 
-    private func clipHalfExtent(
-        for logicalHalfExtent: CGFloat,
+    private func clipHalfSize(
+        for logicalHalfSize: CGSize,
         presentation: PresentationState
     ) -> SIMD2<Float>? {
-        clipRadius(for: logicalHalfExtent, presentation: presentation)
+        guard presentation.logicalSize.width > 0,
+              presentation.logicalSize.height > 0,
+              logicalHalfSize.width > 0,
+              logicalHalfSize.height > 0 else {
+            return nil
+        }
+
+        return SIMD2(
+            Float((logicalHalfSize.width / presentation.logicalSize.width) * 2),
+            Float((logicalHalfSize.height / presentation.logicalSize.height) * 2)
+        )
     }
 
     private func fullSurfaceViewport(from presentation: PresentationState) -> MTLViewport? {
