@@ -190,6 +190,14 @@ struct RenderRaceHUDSnapshot: Equatable {
     var restartButton: RenderRaceHUDRestartButton? = nil
 }
 
+/// Minimal steering-indicator payload published by the racing engine. Stage 1
+/// keeps the contract focused on the normalized player steering intent so the
+/// first overlay renderer can visualize left/center/right input without
+/// coupling itself to wheel-angle dynamics or platform-specific control widgets.
+struct RenderSteeringIndicatorSnapshot: Equatable {
+    var steeringInput: Float
+}
+
 /// Immutable scene data handed from the engine to renderers after simulation
 /// has completed for the frame. Stage 2 upgrades this seam to carry a formal
 /// 3D scene contract while retaining a temporary triangle fallback so the
@@ -212,6 +220,11 @@ struct RenderFrameSnapshot: Equatable {
     /// semantics can evolve without dragging 2D overlay details into the 3D
     /// scene contract.
     var raceHUD: RenderRaceHUDSnapshot? = nil
+
+    /// Dedicated steering-indicator payload consumed by a future overlay
+    /// renderer. Stage 1 keeps it separate from raceHUD so gameplay feedback
+    /// such as steering intent can evolve on its own layout/render path.
+    var steeringIndicator: RenderSteeringIndicatorSnapshot? = nil
 
     /// Legacy compatibility fallback consumed by the current triangle pipeline.
     /// Stage 3 removes this from the active rendering path once mesh rendering

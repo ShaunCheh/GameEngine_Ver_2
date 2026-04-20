@@ -61,6 +61,7 @@ struct RacingSceneAssembler {
                 )
             ],
             raceHUD: raceHUDSnapshot(from: world),
+            steeringIndicator: steeringIndicatorSnapshot(from: world),
             triangle: nil
         )
     }
@@ -106,5 +107,15 @@ struct RacingSceneAssembler {
                 )
                 : nil
         )
+    }
+
+    private func steeringIndicatorSnapshot(from world: RaceWorld) -> RenderSteeringIndicatorSnapshot {
+        RenderSteeringIndicatorSnapshot(
+            steeringInput: clampedSteeringInput(world.playerCar.steeringInput)
+        )
+    }
+
+    private func clampedSteeringInput(_ value: Float) -> Float {
+        Swift.min(Swift.max(value, -1), 1)
     }
 }
