@@ -127,7 +127,9 @@
 				"$(PROJECT_DIR)/GameEngine_Ver_2/Assets/LowPolyCar1.obj",
 				"$(PROJECT_DIR)/GameEngine_Ver_2/Runtime/Assets/MeshRuntimeAsset.swift",
 				"$(PROJECT_DIR)/GameEngine_Ver_2/Runtime/Assets/MeshAssetManifest.swift",
+				"$(PROJECT_DIR)/GameEngine_Ver_2/Shared/Racing/OvalTrackSpecification.swift",
 				"$(PROJECT_DIR)/Tools/AssetPipeline/ObjMeshImporter.swift",
+				"$(PROJECT_DIR)/Tools/AssetPipeline/OvalTrackOBJGenerator.swift",
 				"$(PROJECT_DIR)/Tools/AssetPipeline/generate_runtime_mesh_assets.sh",
 			);
 			name = "Generate Runtime Mesh Assets";
@@ -135,6 +137,7 @@
 			);
 			outputPaths = (
 				"$(PROJECT_DIR)/GameEngine_Ver_2/Assets/RuntimeMeshes/low_poly_car_1.meshasset.json",
+				"$(PROJECT_DIR)/GameEngine_Ver_2/Assets/RuntimeMeshes/stadium_oval_track.meshasset.json",
 				"$(PROJECT_DIR)/GameEngine_Ver_2/Assets/RuntimeMeshes/mesh_manifest.json",
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -1,6 +1,6 @@
 {
   "formatVersion" : 1,
-  "generatedAt" : "2026-04-17T08:19:06Z",
+  "generatedAt" : "2026-04-20T05:09:52Z",
   "generatedBy" : "Tools/AssetPipeline/ObjMeshImporter.swift",
   "meshes" : [
     {
@@ -29,6 +29,29 @@
       "resourceBasename" : "low_poly_car_1.meshasset",
       "resourceExtension" : "json",
       "sourceRelativePath" : "GameEngine_Ver_2/Assets/LowPolyCar1.obj"
+    },
+    {
+      "assetID" : "stadium_oval_track",
+      "bounds" : {
+        "max" : {
+          "x" : 36,
+          "y" : 0,
+          "z" : 22
+        },
+        "min" : {
+          "x" : -36,
+          "y" : -0.25,
+          "z" : -22
+        }
+      },
+      "displayName" : "Stadium Oval Track",
+      "objectIDs" : [
+        "stadium_oval_track"
+      ],
+      "preferredSubdirectory" : "Assets/RuntimeMeshes",
+      "resourceBasename" : "stadium_oval_track.meshasset",
+      "resourceExtension" : "json",
+      "sourceRelativePath" : "Tools/AssetPipeline/generated/stadium_oval_track.obj"
     }
   ]
 }

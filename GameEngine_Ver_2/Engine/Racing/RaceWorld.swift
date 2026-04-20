@@ -23,7 +23,7 @@ struct PlayerCarState: Equatable {
 /// Runtime track config mirrors the shared build-time specification instead of
 /// inferring race rules back from mesh triangles.
 struct RaceTrackConfiguration: Equatable {
-    var renderAssetID: RenderMeshAssetID = RenderMeshAssetID(rawValue: "stadium_oval_track")
+    var renderAssetID: RenderMeshAssetID = .stadiumOvalTrack
     var specification: OvalTrackSpecification = .stadiumOval
     var worldTransform: RenderTransform3D = .identity
 }

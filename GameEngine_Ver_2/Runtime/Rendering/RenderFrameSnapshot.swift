@@ -82,6 +82,7 @@ struct RenderMeshAssetID: RawRepresentable, Equatable, Hashable {
     }
 
     static let lowPolyCar1 = RenderMeshAssetID(rawValue: "low_poly_car_1")
+    static let stadiumOvalTrack = RenderMeshAssetID(rawValue: "stadium_oval_track")
 }
 
 /// Optional per-instance override seam reserved for later stages such as wheel

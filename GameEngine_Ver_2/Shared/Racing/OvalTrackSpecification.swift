@@ -27,4 +27,20 @@ struct OvalTrackSpecification: Equatable {
     var lapLength: Float {
         (straightLength * 2) + (2 * Float.pi * turnRadius)
     }
+
+    var halfStraightLength: Float {
+        straightLength * 0.5
+    }
+
+    var halfTrackWidth: Float {
+        trackWidth * 0.5
+    }
+
+    var innerTurnRadius: Float {
+        max(turnRadius - halfTrackWidth, 0.1)
+    }
+
+    var outerTurnRadius: Float {
+        turnRadius + halfTrackWidth
+    }
 }

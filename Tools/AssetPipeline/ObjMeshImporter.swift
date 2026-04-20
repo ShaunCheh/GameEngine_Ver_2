@@ -40,6 +40,7 @@ private struct ImportOptions {
     var assetID: String
     var displayName: String
     var bundleSubdirectory: String?
+    var sourceRelativePathOverride: String?
 
     init(arguments: [String]) throws {
         var sourceRoot: URL?
@@ -49,6 +50,7 @@ private struct ImportOptions {
         var assetID: String?
         var displayName: String?
         var bundleSubdirectory: String?
+        var sourceRelativePathOverride: String?
 
         var index = 1
         while index < arguments.count {
@@ -75,6 +77,9 @@ private struct ImportOptions {
             case "--bundle-subdirectory":
                 index += 1
                 bundleSubdirectory = try Self.value(after: argument, at: index, in: arguments)
+            case "--source-relative-path":
+                index += 1
+                sourceRelativePathOverride = try Self.value(after: argument, at: index, in: arguments)
             default:
                 throw ObjMeshImporterError.unknownArgument(argument)
             }
@@ -95,6 +100,7 @@ private struct ImportOptions {
         self.assetID = assetID
         self.displayName = displayName
         self.bundleSubdirectory = bundleSubdirectory
+        self.sourceRelativePathOverride = try Self.validatedSourceRelativePathOverride(sourceRelativePathOverride)
     }
 
     private static func value(after argument: String, at index: Int, in arguments: [String]) throws -> String {
@@ -102,6 +108,22 @@ private struct ImportOptions {
             throw ObjMeshImporterError.missingArgument(argument)
         }
         return arguments[index]
+    }
+
+    private static func validatedSourceRelativePathOverride(_ rawValue: String?) throws -> String? {
+        guard let rawValue else {
+            return nil
+        }
+
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw ObjMeshImporterError.invalidValue("Source-relative path override must not be empty.")
+        }
+        guard !trimmed.hasPrefix("/") else {
+            throw ObjMeshImporterError.invalidValue("Source-relative path override must remain relative to the source root.")
+        }
+
+        return trimmed
     }
 }
 
@@ -188,7 +210,8 @@ private enum ObjMeshImporter {
             sourceRoot: options.sourceRoot,
             preferredBundleSubdirectory: options.bundleSubdirectory,
             assetID: options.assetID,
-            displayName: options.displayName
+            displayName: options.displayName,
+            sourceRelativePathOverride: options.sourceRelativePathOverride
         )
 
         let assetFilename = "\(options.assetID).meshasset.json"
@@ -205,7 +228,8 @@ private enum ObjMeshImporter {
         sourceRoot: URL,
         preferredBundleSubdirectory: String?,
         assetID: String,
-        displayName: String
+        displayName: String,
+        sourceRelativePathOverride: String?
     ) throws -> ImportResult {
         guard let fileContents = try? String(contentsOf: inputURL, encoding: .utf8) else {
             throw ObjMeshImporterError.unreadableOBJ(inputURL)
@@ -377,7 +401,12 @@ private enum ObjMeshImporter {
             )
         }
 
-        let sourceRelativePath = try relativePath(from: sourceRoot, to: inputURL)
+        let sourceRelativePath: String
+        if let sourceRelativePathOverride {
+            sourceRelativePath = sourceRelativePathOverride
+        } else {
+            sourceRelativePath = try relativePath(from: sourceRoot, to: inputURL)
+        }
         let generatedAt = ISO8601DateFormatter().string(from: Date())
         let asset = MeshRuntimeAsset(
             assetID: assetID,
