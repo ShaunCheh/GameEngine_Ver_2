@@ -76,7 +76,8 @@ final class RacingGameEngine: RenderableEngineCore, RaceOverlayAwareEngineCore {
             TrackProjectionSystem(),
             LapTimingSystem(),
             RaceFlowSystem(),
-            CameraSystem()
+            CameraSystem(),
+            TrajectoryPredictionSystem(configuration: trajectoryPredictionConfiguration)
         ]
     }
 

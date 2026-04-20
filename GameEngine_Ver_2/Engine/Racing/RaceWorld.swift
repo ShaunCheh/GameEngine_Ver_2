@@ -367,6 +367,17 @@ struct RaceHUDState: Equatable {
     var showRestartButton = false
 }
 
+/// World-side cache for the future trajectory guide. Stage 2 keeps the samples
+/// in gameplay state so later scene assembly can translate them without asking
+/// the renderer to recalculate prediction from mutable car state.
+struct TrajectoryPredictionState: Equatable {
+    var samples: [VehicleTrajectoryPredictionSample] = []
+
+    var isVisible: Bool {
+        !samples.isEmpty
+    }
+}
+
 /// The racing engine owns this world as its mutable gameplay state. Systems can
 /// extend it over time, while renderers continue consuming only assembled frame
 /// snapshots.
@@ -377,6 +388,7 @@ struct RaceWorld: Equatable {
     var session: RaceSessionState
     var camera: RaceCameraState
     var hud: RaceHUDState
+    var trajectoryPrediction: TrajectoryPredictionState
 
     init(
         playerCar: PlayerCarState? = nil,
@@ -384,7 +396,8 @@ struct RaceWorld: Equatable {
         trackProjection: TrackProjectionState? = nil,
         session: RaceSessionState = RaceSessionState(),
         camera: RaceCameraState = RaceCameraState(),
-        hud: RaceHUDState = RaceHUDState()
+        hud: RaceHUDState = RaceHUDState(),
+        trajectoryPrediction: TrajectoryPredictionState = TrajectoryPredictionState()
     ) {
         let spawnPose = track.defaultSpawnPose()
         var resolvedPlayerCar = playerCar ?? PlayerCarState()
@@ -404,6 +417,7 @@ struct RaceWorld: Equatable {
         self.session = session
         self.camera = camera
         self.hud = hud
+        self.trajectoryPrediction = trajectoryPrediction
     }
 }
 
