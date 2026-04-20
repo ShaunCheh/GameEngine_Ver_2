@@ -10,7 +10,7 @@ struct VehicleDynamicsSystem: RacingWorldSystem {
     private let aerodynamicDrag: Float = 0.035
     private let brakeDragGain: Float = 2.2
     private let topSpeedMetersPerSecond: Float = 32
-    private let steeringWheelbaseMeters: Float = 2.55
+    private let arcKinematics: VehicleArcKinematics = .racingDefault
     private let lowSpeedSteeringLimitRadians: Float = .pi / 4.8
     private let highSpeedSteeringLimitRadians: Float = .pi / 9
     private let steeringLimitBlendSpeed: Float = 18
@@ -77,22 +77,17 @@ struct VehicleDynamicsSystem: RacingWorldSystem {
         }
 
         let averagedSpeed = (currentSpeed + nextSpeed) * 0.5
-        // In this world basis, positive yaw rotates the car toward screen-left,
-        // so a positive "steer right" wheel angle must produce a negative yaw.
-        let yawRate = -tan(world.playerCar.frontWheelSteeringRadians)
-            * averagedSpeed
-            / steeringWheelbaseMeters
-        let nextYaw = normalizedAngle(
-            world.playerCar.transform.rotationEulerRadians.y + (yawRate * deltaSeconds)
+        let motionStep = arcKinematics.advancePoseConstantSpeed(
+            from: world.playerCar.transform,
+            speedMetersPerSecond: averagedSpeed,
+            steeringRadians: world.playerCar.frontWheelSteeringRadians,
+            deltaTime: deltaSeconds
         )
-        let traveledDistance = averagedSpeed * deltaSeconds
 
         world.playerCar.forwardSpeedMetersPerSecond = nextSpeed
-        world.playerCar.transform.rotationEulerRadians.y = nextYaw
-        world.playerCar.transform.translation = world.playerCar.transform.translation
-            + scaled(forwardVector(yawRadians: nextYaw), by: traveledDistance)
+        world.playerCar.transform = motionStep.transform
         world.playerCar.wheelSpinRadians = normalizedAngle(
-            world.playerCar.wheelSpinRadians + (traveledDistance * wheelSpinRadiansPerMeter)
+            world.playerCar.wheelSpinRadians + (motionStep.traveledDistanceMeters * wheelSpinRadiansPerMeter)
         )
     }
 }
@@ -116,20 +111,4 @@ private func normalizedAngle(_ angle: Float) -> Float {
         wrapped += fullTurn
     }
     return wrapped
-}
-
-private func forwardVector(yawRadians: Float) -> RenderVector3 {
-    RenderVector3(
-        x: cos(yawRadians),
-        y: 0,
-        z: -sin(yawRadians)
-    )
-}
-
-private func scaled(_ vector: RenderVector3, by scalar: Float) -> RenderVector3 {
-    RenderVector3(
-        x: vector.x * scalar,
-        y: vector.y * scalar,
-        z: vector.z * scalar
-    )
 }
