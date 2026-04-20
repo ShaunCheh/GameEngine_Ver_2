@@ -24,6 +24,19 @@ protocol VirtualControlsAwareEngineCore: EngineCore {
 }
 
 @MainActor
+/// Stage 6 extends the higher-level input seam with overlay actions so restart
+/// buttons and later HUD widgets can feed gameplay without abusing virtual
+/// controls or forcing `GameRuntime` to restart the full application loop.
+protocol RaceOverlayAwareEngineCore: VirtualControlsAwareEngineCore {
+    func update(
+        deltaTime: TimeInterval,
+        input: InputFrame,
+        virtualControls: VirtualControlsState,
+        raceOverlayActions: RaceOverlayActions
+    )
+}
+
+@MainActor
 /// Produces an immutable render snapshot after `update(...)` has advanced the
 /// simulation. `CarPreviewEngine` and the later `RacingGameEngine` should both
 /// keep using this handoff so renderers never read mutable gameplay state.

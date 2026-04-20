@@ -213,7 +213,8 @@ final class GameRuntime {
             presentation: presentation,
             viewportLayout: viewportLayout,
             renderFrameSnapshot: nil,
-            virtualControls: nil
+            virtualControls: nil,
+            raceOverlayActions: .none
         )
 
         dispatchFrameInputConsumers(&frameContext)
@@ -309,6 +310,16 @@ final class GameRuntime {
     }
 
     private func updateEngine(with context: RuntimeFrameContext) {
+        if let engine = engine as? any RaceOverlayAwareEngineCore {
+            engine.update(
+                deltaTime: context.deltaTime,
+                input: context.gameplayInput,
+                virtualControls: context.virtualControls ?? .disabled,
+                raceOverlayActions: context.raceOverlayActions
+            )
+            return
+        }
+
         if let engine = engine as? any VirtualControlsAwareEngineCore {
             engine.update(
                 deltaTime: context.deltaTime,

@@ -13,6 +13,7 @@ struct RuntimeFrameContext {
     // track, camera, and HUD-facing render snapshot for the racing engine.
     var renderFrameSnapshot: RenderFrameSnapshot? = nil
     var virtualControls: VirtualControlsState?
+    var raceOverlayActions: RaceOverlayActions = .none
 }
 
 @MainActor

@@ -21,6 +21,7 @@ final class iOSViewController: UIViewController {
     private lazy var engineCore = makeEngineCore()
     private let frameDriver = iOSDisplayLinkFrameDriver()
     private let virtualControlsSystem = VirtualControlsSystem()
+    private let raceHUDInputSystem = RaceHUDInputSystem()
     private lazy var runtime = GameRuntime(
         engine: engineCore,
         frameDriver: frameDriver,
@@ -36,10 +37,20 @@ final class iOSViewController: UIViewController {
 
         return VirtualControlsMetalRenderer(device: device)
     }()
+    private lazy var raceHUDMetalRenderer: RaceHUDMetalRenderer? = {
+        guard let device = gameView.metalDevice else {
+            return nil
+        }
+
+        return RaceHUDMetalRenderer(device: device)
+    }()
     private lazy var combinedMetalOverlayRenderers: [any MetalComposableRenderer] = {
         var renderers: [any MetalComposableRenderer] = []
         if let virtualControlsMetalRenderer {
             renderers.append(virtualControlsMetalRenderer)
+        }
+        if let raceHUDMetalRenderer {
+            renderers.append(raceHUDMetalRenderer)
         }
         return renderers
     }()
@@ -82,6 +93,8 @@ final class iOSViewController: UIViewController {
         frameDriver.attach(to: gameView)
         runtime.attachRenderSurfaceProvider(gameView)
         runtime.addFrameInputConsumer(virtualControlsSystem)
+        runtime.addFrameInputConsumer(raceHUDInputSystem)
+        runtime.addFrameRenderer(raceHUDInputSystem)
         // ViewController only assembles engine + runtime + renderer + host view.
         // Virtual controls stay as platform composition details, while future
         // racing rules and scene-resource ownership remain below this layer.
@@ -96,6 +109,9 @@ final class iOSViewController: UIViewController {
                 if let virtualControlsRenderer {
                     runtime.addFrameRenderer(virtualControlsRenderer)
                 }
+            }
+            if let raceHUDMetalRenderer {
+                runtime.addFrameRenderer(raceHUDMetalRenderer)
             }
             gameView.metalFrameDrawer = combinedMetalFrameDrawer
             runtime.addFrameRenderer(combinedMetalFrameDrawer)

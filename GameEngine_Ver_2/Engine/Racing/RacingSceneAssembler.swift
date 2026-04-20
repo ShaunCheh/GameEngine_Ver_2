@@ -59,6 +59,7 @@ struct RacingSceneAssembler {
                     submeshOverrides: []
                 )
             ],
+            raceHUD: raceHUDSnapshot(from: world),
             triangle: nil
         )
     }
@@ -75,5 +76,23 @@ struct RacingSceneAssembler {
             wheelSpinRadians: playerCar.wheelSpinRadians,
             frontWheelSteeringRadians: playerCar.frontWheelSteeringRadians
         ) ?? []
+    }
+
+    private func raceHUDSnapshot(from world: RaceWorld) -> RenderRaceHUDSnapshot {
+        RenderRaceHUDSnapshot(
+            currentLap: world.session.currentLap,
+            targetLaps: world.session.targetLaps,
+            elapsedTime: world.session.elapsedTime,
+            restartButton: world.hud.showRestartButton
+                ? RenderRaceHUDRestartButton(
+                    normalizedSafeAreaFrame: RenderNormalizedRect(
+                        x: 0.33,
+                        y: 0.30,
+                        width: 0.34,
+                        height: 0.11
+                    )
+                )
+                : nil
+        )
     }
 }

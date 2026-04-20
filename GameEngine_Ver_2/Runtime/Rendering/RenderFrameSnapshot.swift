@@ -155,6 +155,35 @@ struct RenderTrianglePrimitive: Equatable {
     )
 }
 
+/// Normalized safe-area rectangle used by dedicated overlay contracts such as
+/// the stage-6 race HUD. Keeping this renderer-facing avoids hard-wiring
+/// UIKit/AppKit geometry into engine state while still letting input and Metal
+/// paths agree on hit-testable overlay placement.
+struct RenderNormalizedRect: Equatable {
+    var x: Float
+    var y: Float
+    var width: Float
+    var height: Float
+}
+
+/// Dedicated restart-button contract for the first race HUD. Stage 6 keeps it
+/// purpose-built instead of routing restart semantics through virtual controls
+/// or inventing a fully generic widget system before the gameplay loop exists.
+struct RenderRaceHUDRestartButton: Equatable {
+    var normalizedSafeAreaFrame: RenderNormalizedRect
+}
+
+/// Minimal race-HUD payload published by the racing engine. Stage 6 limits the
+/// contract to lap count, elapsed time, and an optional restart button so both
+/// overlay rendering and overlay input can evolve without polluting scene mesh
+/// data or virtual-control semantics.
+struct RenderRaceHUDSnapshot: Equatable {
+    var currentLap: Int
+    var targetLaps: Int
+    var elapsedTime: TimeInterval
+    var restartButton: RenderRaceHUDRestartButton? = nil
+}
+
 /// Immutable scene data handed from the engine to renderers after simulation
 /// has completed for the frame. Stage 2 upgrades this seam to carry a formal
 /// 3D scene contract while retaining a temporary triangle fallback so the
@@ -171,6 +200,12 @@ struct RenderFrameSnapshot: Equatable {
     /// The snapshot carries only asset IDs and transforms; actual GPU resources
     /// remain renderer-owned and come from the asset catalog / asset store path.
     var meshInstances: [RenderMeshInstance] = []
+
+    /// Dedicated race-HUD payload consumed by overlay renderers and overlay
+    /// input systems. This stays separate from mesh scene data so gameplay HUD
+    /// semantics can evolve without dragging 2D overlay details into the 3D
+    /// scene contract.
+    var raceHUD: RenderRaceHUDSnapshot? = nil
 
     /// Legacy compatibility fallback consumed by the current triangle pipeline.
     /// Stage 3 removes this from the active rendering path once mesh rendering
