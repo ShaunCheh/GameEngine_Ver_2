@@ -155,18 +155,13 @@ struct VirtualControlsLayout: Equatable {
               presentation.logicalSize.height > 0,
               presentation.resolvedDrawablePixelSize.width > 0,
               presentation.resolvedDrawablePixelSize.height > 0,
-              let viewport = viewportLayout.viewport(for: viewportID) ?? viewportLayout.mainViewport,
-              let viewportFrame = logicalViewportFrame(
-                  for: viewport,
+              let layoutBounds = ViewportLayoutGeometry.effectiveLayoutBounds(
+                  for: viewportID,
+                  in: viewportLayout,
                   presentation: presentation
               ) else {
             return nil
         }
-
-        let layoutBounds = effectiveLayoutBounds(
-            viewportFrame: viewportFrame,
-            presentation: presentation
-        )
         let width = max(layoutBounds.width, 1)
         let height = max(layoutBounds.height, 1)
         let isLandscape = width >= height
@@ -305,49 +300,6 @@ struct VirtualControlsLayout: Equatable {
             ],
             buttonLayouts: []
         )
-    }
-
-    private static func logicalViewportFrame(
-        for viewport: ViewportDescriptor,
-        presentation: PresentationState
-    ) -> CGRect? {
-        let drawableSize = presentation.resolvedDrawablePixelSize
-        guard drawableSize.width > 0,
-              drawableSize.height > 0,
-              presentation.logicalSize.width > 0,
-              presentation.logicalSize.height > 0 else {
-            return nil
-        }
-
-        let logicalPixelsPerDrawableX = presentation.logicalSize.width / drawableSize.width
-        let logicalPixelsPerDrawableY = presentation.logicalSize.height / drawableSize.height
-
-        return CGRect(
-            x: viewport.rectPxTopLeft.origin.x * logicalPixelsPerDrawableX,
-            y: viewport.rectPxTopLeft.origin.y * logicalPixelsPerDrawableY,
-            width: viewport.rectPxTopLeft.width * logicalPixelsPerDrawableX,
-            height: viewport.rectPxTopLeft.height * logicalPixelsPerDrawableY
-        )
-    }
-
-    private static func effectiveLayoutBounds(
-        viewportFrame: CGRect,
-        presentation: PresentationState
-    ) -> CGRect {
-        let safeArea = presentation.safeAreaInsets
-        let safeFrame = CGRect(
-            x: safeArea.left,
-            y: safeArea.top,
-            width: max(presentation.logicalSize.width - safeArea.left - safeArea.right, 0),
-            height: max(presentation.logicalSize.height - safeArea.top - safeArea.bottom, 0)
-        )
-        let clippedSafeViewport = viewportFrame.intersection(safeFrame)
-
-        if clippedSafeViewport.width > 0, clippedSafeViewport.height > 0 {
-            return clippedSafeViewport
-        }
-
-        return viewportFrame
     }
 
     private static func clampedFrame(
