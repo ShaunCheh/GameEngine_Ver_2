@@ -8,15 +8,15 @@ final class SteeringIndicatorMetalRenderer: MetalComposableRenderer {
         var drivingInputHUD: RenderDrivingInputHUDSnapshot
     }
 
-    private let steeringIndicatorMetalPipeline: SteeringIndicatorMetalPipeline
+    private let drivingInputHUDMetalPipeline: DrivingInputHUDMetalPipeline
     private var pendingFrame: PendingSteeringIndicatorMetalFrame?
 
     init?(device: MTLDevice) {
-        guard let steeringIndicatorMetalPipeline = SteeringIndicatorMetalPipeline(device: device) else {
+        guard let drivingInputHUDMetalPipeline = DrivingInputHUDMetalPipeline(device: device) else {
             return nil
         }
 
-        self.steeringIndicatorMetalPipeline = steeringIndicatorMetalPipeline
+        self.drivingInputHUDMetalPipeline = drivingInputHUDMetalPipeline
     }
 
     func renderFrame(_ context: RuntimeFrameContext) {
@@ -45,7 +45,7 @@ final class SteeringIndicatorMetalRenderer: MetalComposableRenderer {
             return
         }
 
-        steeringIndicatorMetalPipeline.encode(
+        drivingInputHUDMetalPipeline.encode(
             drivingInputHUD: pendingFrame.drivingInputHUD,
             presentation: envelope.presentation,
             viewportLayout: envelope.viewportLayout,
