@@ -13,9 +13,9 @@ final class UIViewVirtualControlsRenderer: RuntimeFrameRenderer {
         }
 
         if context.presentation?.isVisible == true {
-            overlayView.state = context.virtualControls ?? .disabled
+            overlayView.presentation = context.virtualControlsPresentation ?? .hidden
         } else {
-            overlayView.state = .disabled
+            overlayView.presentation = .hidden
         }
     }
 }

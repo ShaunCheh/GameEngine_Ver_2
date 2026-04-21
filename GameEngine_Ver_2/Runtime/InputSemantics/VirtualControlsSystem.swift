@@ -38,11 +38,13 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
         else {
             reset()
             context.virtualControls = .disabled
+            context.virtualControlsPresentation = .hidden
             context.gameplayInput = context.rawInput
             return
         }
         currentState = frameResult.state
         context.virtualControls = frameResult.state
+        context.virtualControlsPresentation = frameResult.presentation
         context.gameplayInput = filteredInputFrame(
             from: context.rawInput,
             excludingTouchIDs: frameResult.state.consumedTouchIds

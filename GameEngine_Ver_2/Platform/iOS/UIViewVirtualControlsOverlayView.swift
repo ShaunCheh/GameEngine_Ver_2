@@ -3,14 +3,14 @@ import UIKit
 
 @MainActor
 final class UIViewVirtualControlsOverlayView: UIView {
-    var state: VirtualControlsState = .disabled {
+    var presentation: VirtualControlsPresentation = .hidden {
         didSet {
-            let shouldHide = !state.isEnabled || state.layout == nil
+            let shouldHide = !presentation.isVisible
             if isHidden != shouldHide {
                 isHidden = shouldHide
             }
 
-            guard oldValue != state else {
+            guard oldValue != presentation else {
                 return
             }
 
@@ -33,17 +33,18 @@ final class UIViewVirtualControlsOverlayView: UIView {
     }
 
     override func draw(_ rect: CGRect) {
-        guard let layout = state.layout else {
+        guard case .sliders(let sliderPresentation) = presentation else {
             return
         }
 
-        drawAxisSliders(layout: layout)
-        drawButtons(layout: layout)
+        drawAxisSliders(presentation: sliderPresentation)
+        drawButtons(presentation: sliderPresentation)
     }
 
-    private func drawAxisSliders(layout: VirtualControlsLayout) {
+    private func drawAxisSliders(presentation sliderPresentation: SliderVirtualControlsPresentation) {
+        let layout = sliderPresentation.layout
         for axisLayout in layout.axisSliderLayouts {
-            let axisState = state.axisState(for: axisLayout.kind)
+            let axisState = sliderPresentation.axisState(for: axisLayout.kind)
             let slotPath = UIBezierPath(
                 roundedRect: axisLayout.slotFrame,
                 cornerRadius: min(axisLayout.slotFrame.width, axisLayout.slotFrame.height) * 0.5
@@ -89,9 +90,10 @@ final class UIViewVirtualControlsOverlayView: UIView {
         }
     }
 
-    private func drawButtons(layout: VirtualControlsLayout) {
+    private func drawButtons(presentation sliderPresentation: SliderVirtualControlsPresentation) {
+        let layout = sliderPresentation.layout
         for buttonLayout in layout.buttonLayouts {
-            let buttonState = state.buttonState(for: buttonLayout.kind)
+            let buttonState = sliderPresentation.buttonState(for: buttonLayout.kind)
             let rect = CGRect(
                 x: buttonLayout.center.x - buttonLayout.radius,
                 y: buttonLayout.center.y - buttonLayout.radius,

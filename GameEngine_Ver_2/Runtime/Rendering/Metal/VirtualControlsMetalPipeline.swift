@@ -104,15 +104,14 @@ final class VirtualControlsMetalPipeline {
     }
 
     func encode(
-        virtualControls: VirtualControlsState,
+        sliderPresentation: SliderVirtualControlsPresentation,
         presentation: PresentationState,
         colorPixelFormat: MTLPixelFormat,
         depthStencilPixelFormat: MTLPixelFormat,
         into encoder: MTLRenderCommandEncoder
     ) {
-        guard virtualControls.isEnabled,
-              let layout = virtualControls.layout,
-              presentation.logicalSize.width > 0,
+        let layout = sliderPresentation.layout
+        guard presentation.logicalSize.width > 0,
               presentation.logicalSize.height > 0,
               let viewport = fullSurfaceViewport(from: presentation),
               let scissorRect = fullSurfaceScissorRect(from: presentation) else {
@@ -125,7 +124,7 @@ final class VirtualControlsMetalPipeline {
         encoder.setDepthStencilState(overlayDepthStencilState)
 
         for axisLayout in layout.axisSliderLayouts {
-            let axisState = virtualControls.axisState(for: axisLayout.kind)
+            let axisState = sliderPresentation.axisState(for: axisLayout.kind)
             encodeRoundedRect(
                 primitive: slotPrimitive(for: axisLayout),
                 presentation: presentation,
@@ -152,7 +151,7 @@ final class VirtualControlsMetalPipeline {
         }
 
         for buttonLayout in layout.buttonLayouts {
-            let buttonState = virtualControls.buttonState(for: buttonLayout.kind)
+            let buttonState = sliderPresentation.buttonState(for: buttonLayout.kind)
             encodeCircle(
                 primitive: buttonPrimitive(buttonLayout: buttonLayout, buttonState: buttonState),
                 presentation: presentation,

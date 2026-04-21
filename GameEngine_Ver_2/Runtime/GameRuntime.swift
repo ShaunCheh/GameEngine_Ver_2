@@ -214,6 +214,7 @@ final class GameRuntime {
             viewportLayout: viewportLayout,
             renderFrameSnapshot: nil,
             virtualControls: nil,
+            virtualControlsPresentation: nil,
             raceOverlayActions: .none
         )
 
@@ -520,14 +521,8 @@ final class GameRuntime {
             return false
         }
 
-        if virtualControls.axes.values.contains(where: { axisState in
+        return virtualControls.axes.values.contains(where: { axisState in
             axisState.isActive || axisState.pressedThisFrame || axisState.releasedThisFrame
-        }) {
-            return true
-        }
-
-        return virtualControls.buttons.values.contains(where: { button in
-            button.isPressed || button.pressedThisFrame || button.releasedThisFrame
         })
     }
 
@@ -546,19 +541,8 @@ final class GameRuntime {
             )
         }
         .joined(separator: ",")
-        let buttonKinds = Set(
-            (virtualControls.layout?.buttonLayouts.map(\.kind) ?? [])
-                + Array(virtualControls.buttons.keys)
-        )
-        let buttonSummary = buttonKinds
-            .sorted(by: { $0.rawValue < $1.rawValue })
-            .map { kind in
-                let state = virtualControls.buttonState(for: kind)
-                return "\(kind.rawValue)(down=\(state.isPressed) pressed=\(state.pressedThisFrame) released=\(state.releasedThisFrame))"
-            }
-            .joined(separator: ",")
         let consumedTouchIDs = virtualControls.consumedTouchIds.sorted().map(String.init).joined(separator: ",")
 
-        return "axes=[\(axisSummary)] buttons=[\(buttonSummary)] consumedTouchIds=[\(consumedTouchIDs)]"
+        return "mode=\(virtualControls.mode.rawValue) axes=[\(axisSummary)] consumedTouchIds=[\(consumedTouchIDs)]"
     }
 }

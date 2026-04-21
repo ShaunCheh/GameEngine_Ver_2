@@ -5,7 +5,7 @@ import Metal
 final class VirtualControlsMetalRenderer: MetalComposableRenderer {
     private struct PendingVirtualControlsMetalFrame {
         var frameIndex: UInt64
-        var virtualControls: VirtualControlsState
+        var presentation: VirtualControlsPresentation
     }
 
     private let virtualControlsMetalPipeline: VirtualControlsMetalPipeline
@@ -27,7 +27,7 @@ final class VirtualControlsMetalRenderer: MetalComposableRenderer {
 
         pendingFrame = PendingVirtualControlsMetalFrame(
             frameIndex: context.frameIndex,
-            virtualControls: context.virtualControls ?? .disabled
+            presentation: context.virtualControlsPresentation ?? .hidden
         )
     }
 
@@ -44,8 +44,12 @@ final class VirtualControlsMetalRenderer: MetalComposableRenderer {
             return
         }
 
+        guard case .sliders(let sliderPresentation) = pendingFrame.presentation else {
+            return
+        }
+
         virtualControlsMetalPipeline.encode(
-            virtualControls: pendingFrame.virtualControls,
+            sliderPresentation: sliderPresentation,
             presentation: envelope.presentation,
             colorPixelFormat: envelope.colorPixelFormat,
             depthStencilPixelFormat: envelope.depthStencilPixelFormat,

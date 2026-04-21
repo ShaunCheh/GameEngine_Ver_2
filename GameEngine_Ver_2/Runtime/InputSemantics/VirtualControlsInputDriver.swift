@@ -2,6 +2,7 @@ import Foundation
 
 struct VirtualControlsFrameResult {
     var state: VirtualControlsState
+    var presentation: VirtualControlsPresentation
 }
 
 @MainActor

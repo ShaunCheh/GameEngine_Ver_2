@@ -33,7 +33,7 @@ final class SliderVirtualControlsDriver: VirtualControlsInputDriver {
             consumedTouchIDs: &consumedTouchIDs
         )
 
-        let axisStates = buildAxisStates(
+        let sliderAxisStates = buildAxisStates(
             inputFrame: inputFrame,
             layout: layout,
             configuration: configuration,
@@ -47,11 +47,18 @@ final class SliderVirtualControlsDriver: VirtualControlsInputDriver {
             consumedTouchIDs: &consumedTouchIDs
         )
 
-        var state = VirtualControlsState.idle(layout: layout)
-        state.axes = axisStates
-        state.buttons = buttonStates
+        var state = VirtualControlsState.idle(mode: mode)
+        state.axes = inputAxisStates(from: sliderAxisStates)
         state.consumedTouchIds = consumedTouchIDs
-        return VirtualControlsFrameResult(state: state)
+        let sliderPresentation = SliderVirtualControlsPresentation(
+            layout: layout,
+            axes: sliderAxisStates,
+            buttons: buttonStates
+        )
+        return VirtualControlsFrameResult(
+            state: state,
+            presentation: .sliders(sliderPresentation)
+        )
     }
 
     func reset() {
@@ -160,6 +167,26 @@ final class SliderVirtualControlsDriver: VirtualControlsInputDriver {
         }
 
         return states
+    }
+
+    private func inputAxisStates(
+        from sliderAxisStates: [VirtualAxisKind: VirtualAxisSliderState]
+    ) -> [VirtualAxisKind: VirtualAxisState] {
+        Dictionary(
+            uniqueKeysWithValues: sliderAxisStates.map { entry in
+                let (kind, sliderAxisState) = entry
+                return (
+                    kind,
+                    VirtualAxisState(
+                        kind: kind,
+                        value: sliderAxisState.value,
+                        isActive: sliderAxisState.isActive,
+                        pressedThisFrame: sliderAxisState.pressedThisFrame,
+                        releasedThisFrame: sliderAxisState.releasedThisFrame
+                    )
+                )
+            }
+        )
     }
 
     private func buildButtonStates(
