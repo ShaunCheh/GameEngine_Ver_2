@@ -69,7 +69,7 @@ struct RacingSceneAssembler {
                 )
             ],
             raceHUD: raceHUDSnapshot(from: world),
-            steeringIndicator: steeringIndicatorSnapshot(from: world),
+            drivingInputHUD: drivingInputHUDSnapshot(from: world),
             predictedTrajectory: predictedTrajectorySnapshot(from: world),
             triangle: nil
         )
@@ -118,10 +118,11 @@ struct RacingSceneAssembler {
         )
     }
 
-    private func steeringIndicatorSnapshot(from world: RaceWorld) -> RenderSteeringIndicatorSnapshot {
+    private func drivingInputHUDSnapshot(from world: RaceWorld) -> RenderDrivingInputHUDSnapshot {
         let inputs = drivingInputHUDInputs(from: world)
-        return RenderSteeringIndicatorSnapshot(
-            steeringInput: inputs.steeringInput
+        return RenderDrivingInputHUDSnapshot(
+            steeringInput: inputs.steeringInput,
+            throttleInput: inputs.throttleInput
         )
     }
 

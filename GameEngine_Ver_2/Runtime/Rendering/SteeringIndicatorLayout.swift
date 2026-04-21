@@ -89,7 +89,7 @@ enum SteeringIndicatorLayoutResolver {
     private static let semantics = DrivingInputHUDSemantics.racingDefault
 
     static func resolve(
-        indicator: RenderSteeringIndicatorSnapshot,
+        drivingInputHUD: RenderDrivingInputHUDSnapshot,
         presentation: PresentationState,
         viewportLayout: ViewportLayout
     ) -> SteeringIndicatorResolvedLayout? {
@@ -113,7 +113,7 @@ enum SteeringIndicatorLayoutResolver {
         }
 
         let shorterEdge = min(layoutBounds.width, layoutBounds.height)
-        let steeringInput = clamped(CGFloat(indicator.steeringInput), min: -1, max: 1)
+        let steeringInput = clamped(CGFloat(drivingInputHUD.steeringInput), min: -1, max: 1)
         let sharedArcSemantics = Self.semantics.sharedArc
         let indicatorSize = clamped(
             shorterEdge * sharedArcSemantics.indicatorSizeRatio,

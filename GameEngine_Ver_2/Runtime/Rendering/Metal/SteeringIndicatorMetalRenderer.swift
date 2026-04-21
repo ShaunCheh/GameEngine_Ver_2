@@ -5,7 +5,7 @@ import Metal
 final class SteeringIndicatorMetalRenderer: MetalComposableRenderer {
     private struct PendingSteeringIndicatorMetalFrame {
         var frameIndex: UInt64
-        var indicator: RenderSteeringIndicatorSnapshot
+        var drivingInputHUD: RenderDrivingInputHUDSnapshot
     }
 
     private let steeringIndicatorMetalPipeline: SteeringIndicatorMetalPipeline
@@ -21,14 +21,14 @@ final class SteeringIndicatorMetalRenderer: MetalComposableRenderer {
 
     func renderFrame(_ context: RuntimeFrameContext) {
         guard context.presentation?.isVisible == true,
-              let indicator = context.renderFrameSnapshot?.steeringIndicator else {
+              let drivingInputHUD = context.renderFrameSnapshot?.drivingInputHUD else {
             pendingFrame = nil
             return
         }
 
         pendingFrame = PendingSteeringIndicatorMetalFrame(
             frameIndex: context.frameIndex,
-            indicator: indicator
+            drivingInputHUD: drivingInputHUD
         )
     }
 
@@ -46,7 +46,7 @@ final class SteeringIndicatorMetalRenderer: MetalComposableRenderer {
         }
 
         steeringIndicatorMetalPipeline.encode(
-            indicator: pendingFrame.indicator,
+            drivingInputHUD: pendingFrame.drivingInputHUD,
             presentation: envelope.presentation,
             viewportLayout: envelope.viewportLayout,
             colorPixelFormat: envelope.colorPixelFormat,

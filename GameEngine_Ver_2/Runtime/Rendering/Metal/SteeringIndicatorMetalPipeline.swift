@@ -68,7 +68,7 @@ final class SteeringIndicatorMetalPipeline {
     }
 
     func encode(
-        indicator: RenderSteeringIndicatorSnapshot,
+        drivingInputHUD: RenderDrivingInputHUDSnapshot,
         presentation: PresentationState,
         viewportLayout: ViewportLayout,
         colorPixelFormat: MTLPixelFormat,
@@ -76,7 +76,7 @@ final class SteeringIndicatorMetalPipeline {
         into encoder: MTLRenderCommandEncoder
     ) {
         guard let layout = SteeringIndicatorLayoutResolver.resolve(
-            indicator: indicator,
+            drivingInputHUD: drivingInputHUD,
             presentation: presentation,
             viewportLayout: viewportLayout
         ),

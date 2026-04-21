@@ -190,12 +190,13 @@ struct RenderRaceHUDSnapshot: Equatable {
     var restartButton: RenderRaceHUDRestartButton? = nil
 }
 
-/// Minimal steering-indicator payload published by the racing engine. Stage 0
-/// keeps this as the temporary steering slice of a future unified driving-input
-/// HUD so raceHUD, virtual-controls presentation, and 3D scene contracts can
-/// stay untouched until the broader migration is ready.
-struct RenderSteeringIndicatorSnapshot: Equatable {
+/// Minimal driving-input HUD payload published by the racing engine. Stage 1
+/// upgrades the renderer-facing contract from steering-only to steering plus
+/// throttle while the existing steering overlay path temporarily continues to
+/// consume just the steering slice.
+struct RenderDrivingInputHUDSnapshot: Equatable {
     var steeringInput: Float
+    var throttleInput: Float
 }
 
 /// Render-facing style choice for the future ground trajectory guide. The
@@ -247,11 +248,11 @@ struct RenderFrameSnapshot: Equatable {
     /// scene contract.
     var raceHUD: RenderRaceHUDSnapshot? = nil
 
-    /// Dedicated steering-indicator payload consumed by the current overlay
-    /// renderer. Stage 0 intentionally keeps this separate from raceHUD so the
-    /// upcoming driving-input HUD migration can add throttle semantics without
-    /// perturbing unrelated overlay or scene contracts first.
-    var steeringIndicator: RenderSteeringIndicatorSnapshot? = nil
+    /// Dedicated driving-input HUD payload consumed by the current overlay
+    /// renderer path. Stage 1 keeps this separate from raceHUD so steering and
+    /// throttle feedback can migrate together before the old steering-specific
+    /// renderer naming is cleaned up in later stages.
+    var drivingInputHUD: RenderDrivingInputHUDSnapshot? = nil
 
     /// Dedicated future-trajectory payload consumed by a later scene-space
     /// pipeline. This stays renderer-facing and immutable so Metal code does
