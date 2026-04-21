@@ -44,12 +44,8 @@ final class VirtualControlsMetalRenderer: MetalComposableRenderer {
             return
         }
 
-        guard case .sliders(let sliderPresentation) = pendingFrame.presentation else {
-            return
-        }
-
         virtualControlsMetalPipeline.encode(
-            sliderPresentation: sliderPresentation,
+            virtualControlsPresentation: pendingFrame.presentation,
             presentation: envelope.presentation,
             colorPixelFormat: envelope.colorPixelFormat,
             depthStencilPixelFormat: envelope.depthStencilPixelFormat,

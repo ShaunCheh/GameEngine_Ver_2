@@ -25,8 +25,10 @@ private struct VirtualControlsRoundedRectUniforms {
     var halfSizeClip: SIMD2<Float>
     var halfSizePoints: SIMD2<Float>
     var fillColor: SIMD4<Float>
+    var strokeColor: SIMD4<Float>
     var cornerRadiusPoints: Float
-    var padding: SIMD3<Float> = .zero
+    var strokeWidthPoints: Float
+    var padding: SIMD2<Float> = .zero
 }
 
 private struct VirtualControlCirclePrimitive {
@@ -41,6 +43,8 @@ private struct VirtualControlRoundedRectPrimitive {
     var frame: CGRect
     var cornerRadius: CGFloat
     var fillColor: SIMD4<Float>
+    var strokeColor: SIMD4<Float> = .zero
+    var strokeWidth: CGFloat = 0
 }
 
 @MainActor
@@ -104,13 +108,12 @@ final class VirtualControlsMetalPipeline {
     }
 
     func encode(
-        sliderPresentation: SliderVirtualControlsPresentation,
+        virtualControlsPresentation: VirtualControlsPresentation,
         presentation: PresentationState,
         colorPixelFormat: MTLPixelFormat,
         depthStencilPixelFormat: MTLPixelFormat,
         into encoder: MTLRenderCommandEncoder
     ) {
-        let layout = sliderPresentation.layout
         guard presentation.logicalSize.width > 0,
               presentation.logicalSize.height > 0,
               let viewport = fullSurfaceViewport(from: presentation),
@@ -123,6 +126,36 @@ final class VirtualControlsMetalPipeline {
         // Keep the controls above the 3D scene without writing or testing depth.
         encoder.setDepthStencilState(overlayDepthStencilState)
 
+        switch virtualControlsPresentation {
+        case .hidden:
+            return
+        case .sliders(let sliderPresentation):
+            encodeSliderPresentation(
+                sliderPresentation,
+                presentation: presentation,
+                colorPixelFormat: colorPixelFormat,
+                depthStencilPixelFormat: depthStencilPixelFormat,
+                into: encoder
+            )
+        case .touchpad(let touchpadPresentation):
+            encodeTouchpadPresentation(
+                touchpadPresentation,
+                presentation: presentation,
+                colorPixelFormat: colorPixelFormat,
+                depthStencilPixelFormat: depthStencilPixelFormat,
+                into: encoder
+            )
+        }
+    }
+
+    private func encodeSliderPresentation(
+        _ sliderPresentation: SliderVirtualControlsPresentation,
+        presentation: PresentationState,
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat,
+        into encoder: MTLRenderCommandEncoder
+    ) {
+        let layout = sliderPresentation.layout
         for axisLayout in layout.axisSliderLayouts {
             let axisState = sliderPresentation.axisState(for: axisLayout.kind)
             encodeRoundedRect(
@@ -164,6 +197,46 @@ final class VirtualControlsMetalPipeline {
                 center: buttonLayout.center,
                 size: buttonLayout.radius * 0.62,
                 color: glyphColor(for: buttonState),
+                presentation: presentation,
+                colorPixelFormat: colorPixelFormat,
+                depthStencilPixelFormat: depthStencilPixelFormat,
+                into: encoder
+            )
+        }
+    }
+
+    private func encodeTouchpadPresentation(
+        _ touchpadPresentation: TouchpadVirtualControlsPresentation,
+        presentation: PresentationState,
+        colorPixelFormat: MTLPixelFormat,
+        depthStencilPixelFormat: MTLPixelFormat,
+        into encoder: MTLRenderCommandEncoder
+    ) {
+        guard touchpadPresentation.isVisible else {
+            return
+        }
+
+        encodeRoundedRect(
+            primitive: touchpadPadPrimitive(for: touchpadPresentation),
+            presentation: presentation,
+            colorPixelFormat: colorPixelFormat,
+            depthStencilPixelFormat: depthStencilPixelFormat,
+            into: encoder
+        )
+
+        if let anchorPrimitive = touchpadAnchorPrimitive(for: touchpadPresentation) {
+            encodeCircle(
+                primitive: anchorPrimitive,
+                presentation: presentation,
+                colorPixelFormat: colorPixelFormat,
+                depthStencilPixelFormat: depthStencilPixelFormat,
+                into: encoder
+            )
+        }
+
+        if let indicatorPrimitive = touchpadIndicatorPrimitive(for: touchpadPresentation) {
+            encodeCircle(
+                primitive: indicatorPrimitive,
                 presentation: presentation,
                 colorPixelFormat: colorPixelFormat,
                 depthStencilPixelFormat: depthStencilPixelFormat,
@@ -400,7 +473,9 @@ final class VirtualControlsMetalPipeline {
         VirtualControlRoundedRectPrimitive(
             frame: axisLayout.slotFrame,
             cornerRadius: min(axisLayout.slotFrame.width, axisLayout.slotFrame.height) * 0.5,
-            fillColor: rgba(0.35, 0.35, 0.35, 0.18)
+            fillColor: rgba(0.35, 0.35, 0.35, 0.18),
+            strokeColor: rgba(0.28, 0.28, 0.28, 0.42),
+            strokeWidth: 2
         )
     }
 
@@ -477,6 +552,78 @@ final class VirtualControlsMetalPipeline {
         }
     }
 
+    private func touchpadPadPrimitive(
+        for touchpadPresentation: TouchpadVirtualControlsPresentation
+    ) -> VirtualControlRoundedRectPrimitive {
+        let activity = Float(touchpadPresentation.activityMagnitude)
+        let fillColor = touchpadPresentation.isActive
+            ? rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, 0.10 + activity * 0.08)
+            : rgba(0.22, 0.22, 0.24, 0.10)
+        let strokeColor = touchpadPresentation.isActive
+            ? rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, 0.48 + activity * 0.24)
+            : rgba(0.30, 0.30, 0.33, 0.42)
+        let minDimension = min(touchpadPresentation.padFrame.width, touchpadPresentation.padFrame.height)
+        let cornerRadius = min(max(minDimension * 0.08, 18), 32)
+
+        return VirtualControlRoundedRectPrimitive(
+            frame: touchpadPresentation.padFrame,
+            cornerRadius: cornerRadius,
+            fillColor: fillColor,
+            strokeColor: strokeColor,
+            strokeWidth: 2
+        )
+    }
+
+    private func touchpadAnchorPrimitive(
+        for touchpadPresentation: TouchpadVirtualControlsPresentation
+    ) -> VirtualControlCirclePrimitive? {
+        guard touchpadPresentation.isActive else {
+            return nil
+        }
+
+        let indicatorRadius = touchpadIndicatorRadius(for: touchpadPresentation)
+        guard let anchorPoint = touchpadPresentation.clampedAnchorPoint(inset: indicatorRadius + 6) else {
+            return nil
+        }
+
+        return VirtualControlCirclePrimitive(
+            center: anchorPoint,
+            radius: max(indicatorRadius * 0.72, 12),
+            fillColor: rgba(1, 1, 1, 0.04),
+            strokeColor: rgba(1, 1, 1, 0.30),
+            strokeWidth: 2
+        )
+    }
+
+    private func touchpadIndicatorPrimitive(
+        for touchpadPresentation: TouchpadVirtualControlsPresentation
+    ) -> VirtualControlCirclePrimitive? {
+        guard touchpadPresentation.isActive else {
+            return nil
+        }
+
+        let indicatorRadius = touchpadIndicatorRadius(for: touchpadPresentation)
+        guard let currentPoint = touchpadPresentation.clampedCurrentPoint(inset: indicatorRadius + 6) else {
+            return nil
+        }
+
+        let activity = Float(touchpadPresentation.activityMagnitude)
+        return VirtualControlCirclePrimitive(
+            center: currentPoint,
+            radius: indicatorRadius,
+            fillColor: rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, 0.22 + activity * 0.20),
+            strokeColor: rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, 0.72 + activity * 0.18),
+            strokeWidth: 2
+        )
+    }
+
+    private func touchpadIndicatorRadius(
+        for touchpadPresentation: TouchpadVirtualControlsPresentation
+    ) -> CGFloat {
+        let minDimension = min(touchpadPresentation.padFrame.width, touchpadPresentation.padFrame.height)
+        return min(max(minDimension * 0.07, 18), 26)
+    }
+
     private func axisAccentColor(for kind: VirtualAxisKind, alpha: Float) -> SIMD4<Float> {
         switch kind {
         case .steering:
@@ -530,7 +677,9 @@ final class VirtualControlsMetalPipeline {
             halfSizeClip: halfSizeClip,
             halfSizePoints: SIMD2(Float(primitive.frame.width * 0.5), Float(primitive.frame.height * 0.5)),
             fillColor: primitive.fillColor,
-            cornerRadiusPoints: Float(min(primitive.cornerRadius, min(primitive.frame.width, primitive.frame.height) * 0.5))
+            strokeColor: primitive.strokeColor,
+            cornerRadiusPoints: Float(min(primitive.cornerRadius, min(primitive.frame.width, primitive.frame.height) * 0.5)),
+            strokeWidthPoints: Float(min(max(primitive.strokeWidth, 0), min(primitive.frame.width, primitive.frame.height) * 0.5))
         )
     }
 

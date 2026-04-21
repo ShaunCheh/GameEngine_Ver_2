@@ -72,9 +72,17 @@ final class TouchpadVirtualControlsDriver: VirtualControlsInputDriver {
         state.axes[.throttle] = throttleState
         state.consumedTouchIds = consumedTouchIDs
 
+        let touchpadPresentation = TouchpadVirtualControlsPresentation(
+            padFrame: controlBounds,
+            anchorPoint: currentTouchID != nil ? gestureState.anchorPoint : nil,
+            currentPoint: currentTouchID != nil ? gestureState.currentPoint : nil,
+            steeringValue: steeringState.value,
+            throttleValue: throttleState.value
+        )
+
         return VirtualControlsFrameResult(
             state: state,
-            presentation: .hidden
+            presentation: .touchpad(touchpadPresentation)
         )
     }
 

@@ -25,8 +25,10 @@ struct VirtualControlsRoundedRectUniforms {
     float2 halfSizeClip;
     float2 halfSizePoints;
     float4 fillColor;
+    float4 strokeColor;
     float cornerRadiusPoints;
-    float3 padding;
+    float strokeWidthPoints;
+    float2 padding;
 };
 
 struct VirtualControlsRasterizerData {
@@ -102,6 +104,20 @@ fragment float4 virtualControlsRoundedRectFragmentMain(
     }
 
     float4 color = uniforms.fillColor;
+    if (uniforms.strokeWidthPoints > 0.0) {
+        float2 innerHalfSize = max(
+            uniforms.halfSizePoints - float2(uniforms.strokeWidthPoints, uniforms.strokeWidthPoints),
+            float2(0.0)
+        );
+        float innerCornerRadius = max(uniforms.cornerRadiusPoints - uniforms.strokeWidthPoints, 0.0);
+        float distanceToInnerEdge = roundedRectDistance(
+            in.localPosition,
+            innerHalfSize,
+            innerCornerRadius
+        );
+        float strokeMix = smoothstep(-edge, edge, distanceToInnerEdge);
+        color = mix(uniforms.fillColor, uniforms.strokeColor, strokeMix);
+    }
     color.a *= coverage;
     return color;
 }
