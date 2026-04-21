@@ -190,10 +190,10 @@ struct RenderRaceHUDSnapshot: Equatable {
     var restartButton: RenderRaceHUDRestartButton? = nil
 }
 
-/// Minimal steering-indicator payload published by the racing engine. Stage 1
-/// keeps the contract focused on the normalized player steering intent so the
-/// first overlay renderer can visualize left/center/right input without
-/// coupling itself to wheel-angle dynamics or platform-specific control widgets.
+/// Minimal steering-indicator payload published by the racing engine. Stage 0
+/// keeps this as the temporary steering slice of a future unified driving-input
+/// HUD so raceHUD, virtual-controls presentation, and 3D scene contracts can
+/// stay untouched until the broader migration is ready.
 struct RenderSteeringIndicatorSnapshot: Equatable {
     var steeringInput: Float
 }
@@ -247,9 +247,10 @@ struct RenderFrameSnapshot: Equatable {
     /// scene contract.
     var raceHUD: RenderRaceHUDSnapshot? = nil
 
-    /// Dedicated steering-indicator payload consumed by a future overlay
-    /// renderer. Stage 1 keeps it separate from raceHUD so gameplay feedback
-    /// such as steering intent can evolve on its own layout/render path.
+    /// Dedicated steering-indicator payload consumed by the current overlay
+    /// renderer. Stage 0 intentionally keeps this separate from raceHUD so the
+    /// upcoming driving-input HUD migration can add throttle semantics without
+    /// perturbing unrelated overlay or scene contracts first.
     var steeringIndicator: RenderSteeringIndicatorSnapshot? = nil
 
     /// Dedicated future-trajectory payload consumed by a later scene-space

@@ -4,6 +4,11 @@ import Foundation
 /// contract. Stage 0 keeps this assembly step separate so later systems can
 /// grow independently from the render snapshot layout.
 struct RacingSceneAssembler {
+    private struct DrivingInputHUDInputs: Equatable {
+        var steeringInput: Float
+        var throttleInput: Float
+    }
+
     var clearColor = RenderClearColor(
         red: 0.07,
         green: 0.09,
@@ -114,8 +119,16 @@ struct RacingSceneAssembler {
     }
 
     private func steeringIndicatorSnapshot(from world: RaceWorld) -> RenderSteeringIndicatorSnapshot {
-        RenderSteeringIndicatorSnapshot(
-            steeringInput: clampedSteeringInput(world.playerCar.steeringInput)
+        let inputs = drivingInputHUDInputs(from: world)
+        return RenderSteeringIndicatorSnapshot(
+            steeringInput: inputs.steeringInput
+        )
+    }
+
+    private func drivingInputHUDInputs(from world: RaceWorld) -> DrivingInputHUDInputs {
+        DrivingInputHUDInputs(
+            steeringInput: clampedSteeringInput(world.playerCar.steeringInput),
+            throttleInput: clampedUnitInput(world.playerCar.throttleInput)
         )
     }
 
@@ -206,6 +219,10 @@ struct RacingSceneAssembler {
 
     private func clampedSteeringInput(_ value: Float) -> Float {
         Swift.min(Swift.max(value, -1), 1)
+    }
+
+    private func clampedUnitInput(_ value: Float) -> Float {
+        Swift.min(Swift.max(value, 0), 1)
     }
 
     private func clampedUnitValue(_ value: Float) -> Float {
