@@ -46,12 +46,12 @@ final class iOSViewController: UIViewController {
 
         return VirtualControlsMetalRenderer(device: device)
     }()
-    private lazy var steeringIndicatorMetalRenderer: SteeringIndicatorMetalRenderer? = {
+    private lazy var drivingInputHUDMetalRenderer: DrivingInputHUDMetalRenderer? = {
         guard let device = gameView.metalDevice else {
             return nil
         }
 
-        return SteeringIndicatorMetalRenderer(device: device)
+        return DrivingInputHUDMetalRenderer(device: device)
     }()
     private lazy var raceHUDMetalRenderer: RaceHUDMetalRenderer? = {
         guard let device = gameView.metalDevice else {
@@ -65,8 +65,8 @@ final class iOSViewController: UIViewController {
         if let virtualControlsMetalRenderer {
             renderers.append(virtualControlsMetalRenderer)
         }
-        if let steeringIndicatorMetalRenderer {
-            renderers.append(steeringIndicatorMetalRenderer)
+        if let drivingInputHUDMetalRenderer {
+            renderers.append(drivingInputHUDMetalRenderer)
         }
         if let raceHUDMetalRenderer {
             renderers.append(raceHUDMetalRenderer)
@@ -131,8 +131,8 @@ final class iOSViewController: UIViewController {
                     runtime.addFrameRenderer(virtualControlsRenderer)
                 }
             }
-            if let steeringIndicatorMetalRenderer {
-                runtime.addFrameRenderer(steeringIndicatorMetalRenderer)
+            if let drivingInputHUDMetalRenderer {
+                runtime.addFrameRenderer(drivingInputHUDMetalRenderer)
             }
             if let raceHUDMetalRenderer {
                 runtime.addFrameRenderer(raceHUDMetalRenderer)
