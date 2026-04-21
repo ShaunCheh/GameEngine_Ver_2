@@ -4,9 +4,19 @@ import Foundation
 @MainActor
 final class VirtualControlsSystem: RuntimeFrameInputConsumer {
     struct Configuration {
+        struct TouchpadConfiguration {
+            var steeringTravelWidthRatio: CGFloat = 0.3
+            var throttleTravelHeightRatio: CGFloat = 0.55
+            var minimumSteeringTravel: CGFloat = 72
+            var maximumSteeringTravel: CGFloat = 220
+            var minimumThrottleTravel: CGFloat = 96
+            var maximumThrottleTravel: CGFloat = 260
+        }
+
         var handedness: VirtualControlsHandedness = .leftMovementRightActions
         var steeringDeadZoneRatio: CGFloat = 0.12
         var inputMode: VirtualControlsInputMode = .sliders
+        var touchpad = TouchpadConfiguration()
     }
 
     private let configuration: Configuration
@@ -73,17 +83,28 @@ final class VirtualControlsSystem: RuntimeFrameInputConsumer {
         case .sliders:
             return SliderVirtualControlsDriver()
         case .touchpad:
-            NSLog(
-                "[VirtualControlsSystem] kind=inputModeFallback requested=%@ fallback=%@",
-                mode.rawValue,
-                VirtualControlsInputMode.sliders.rawValue
-            )
-            return SliderVirtualControlsDriver()
+            return TouchpadVirtualControlsDriver()
         }
     }
 
     private func reset() {
         inputDriver.reset()
         currentState = .disabled
+    }
+}
+
+extension VirtualControlsSystem.Configuration {
+    func adjustedSteeringValue(_ rawValue: CGFloat) -> CGFloat {
+        let magnitude = abs(rawValue)
+        guard magnitude > steeringDeadZoneRatio else {
+            return 0
+        }
+
+        let scaledMagnitude = min(
+            (magnitude - steeringDeadZoneRatio)
+                / max(1 - steeringDeadZoneRatio, 0.001),
+            1
+        )
+        return rawValue.sign == .minus ? -scaledMagnitude : scaledMagnitude
     }
 }

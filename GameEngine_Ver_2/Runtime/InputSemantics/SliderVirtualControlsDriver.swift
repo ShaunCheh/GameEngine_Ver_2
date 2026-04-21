@@ -236,17 +236,7 @@ final class SliderVirtualControlsDriver: VirtualControlsInputDriver {
     ) -> CGFloat {
         switch axisKind {
         case .steering:
-            let magnitude = abs(rawValue)
-            guard magnitude > configuration.steeringDeadZoneRatio else {
-                return 0
-            }
-
-            let scaledMagnitude = min(
-                (magnitude - configuration.steeringDeadZoneRatio)
-                    / max(1 - configuration.steeringDeadZoneRatio, 0.001),
-                1
-            )
-            return rawValue.sign == .minus ? -scaledMagnitude : scaledMagnitude
+            return configuration.adjustedSteeringValue(rawValue)
         case .throttle, .brake:
             return rawValue
         }
