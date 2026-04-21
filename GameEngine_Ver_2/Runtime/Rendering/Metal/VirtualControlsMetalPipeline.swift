@@ -555,22 +555,19 @@ final class VirtualControlsMetalPipeline {
     private func touchpadPadPrimitive(
         for touchpadPresentation: TouchpadVirtualControlsPresentation
     ) -> VirtualControlRoundedRectPrimitive {
-        let activity = Float(touchpadPresentation.activityMagnitude)
         let fillColor = touchpadPresentation.isActive
-            ? rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, 0.10 + activity * 0.08)
-            : rgba(0.22, 0.22, 0.24, 0.10)
+            ? rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, Float(touchpadPresentation.padFillOpacity))
+            : rgba(0.22, 0.22, 0.24, Float(touchpadPresentation.padFillOpacity))
         let strokeColor = touchpadPresentation.isActive
-            ? rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, 0.48 + activity * 0.24)
-            : rgba(0.30, 0.30, 0.33, 0.42)
-        let minDimension = min(touchpadPresentation.padFrame.width, touchpadPresentation.padFrame.height)
-        let cornerRadius = min(max(minDimension * 0.08, 18), 32)
+            ? rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, Float(touchpadPresentation.padStrokeOpacity))
+            : rgba(0.30, 0.30, 0.33, Float(touchpadPresentation.padStrokeOpacity))
 
         return VirtualControlRoundedRectPrimitive(
             frame: touchpadPresentation.padFrame,
-            cornerRadius: cornerRadius,
+            cornerRadius: touchpadPresentation.padCornerRadius,
             fillColor: fillColor,
             strokeColor: strokeColor,
-            strokeWidth: 2
+            strokeWidth: touchpadPresentation.padStrokeWidth
         )
     }
 
@@ -581,17 +578,16 @@ final class VirtualControlsMetalPipeline {
             return nil
         }
 
-        let indicatorRadius = touchpadIndicatorRadius(for: touchpadPresentation)
-        guard let anchorPoint = touchpadPresentation.clampedAnchorPoint(inset: indicatorRadius + 6) else {
+        guard let anchorPoint = touchpadPresentation.clampedAnchorIndicatorCenter else {
             return nil
         }
 
         return VirtualControlCirclePrimitive(
             center: anchorPoint,
-            radius: max(indicatorRadius * 0.72, 12),
-            fillColor: rgba(1, 1, 1, 0.04),
-            strokeColor: rgba(1, 1, 1, 0.30),
-            strokeWidth: 2
+            radius: touchpadPresentation.anchorIndicatorRadius,
+            fillColor: rgba(1, 1, 1, Float(touchpadPresentation.anchorFillOpacity)),
+            strokeColor: rgba(1, 1, 1, Float(touchpadPresentation.anchorStrokeOpacity)),
+            strokeWidth: touchpadPresentation.indicatorStrokeWidth
         )
     }
 
@@ -602,26 +598,27 @@ final class VirtualControlsMetalPipeline {
             return nil
         }
 
-        let indicatorRadius = touchpadIndicatorRadius(for: touchpadPresentation)
-        guard let currentPoint = touchpadPresentation.clampedCurrentPoint(inset: indicatorRadius + 6) else {
+        guard let currentPoint = touchpadPresentation.clampedCurrentIndicatorCenter else {
             return nil
         }
 
-        let activity = Float(touchpadPresentation.activityMagnitude)
         return VirtualControlCirclePrimitive(
             center: currentPoint,
-            radius: indicatorRadius,
-            fillColor: rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, 0.22 + activity * 0.20),
-            strokeColor: rgba(50.0 / 255.0, 173.0 / 255.0, 230.0 / 255.0, 0.72 + activity * 0.18),
-            strokeWidth: 2
+            radius: touchpadPresentation.indicatorRadius,
+            fillColor: rgba(
+                50.0 / 255.0,
+                173.0 / 255.0,
+                230.0 / 255.0,
+                Float(touchpadPresentation.indicatorFillOpacity)
+            ),
+            strokeColor: rgba(
+                50.0 / 255.0,
+                173.0 / 255.0,
+                230.0 / 255.0,
+                Float(touchpadPresentation.indicatorStrokeOpacity)
+            ),
+            strokeWidth: touchpadPresentation.indicatorStrokeWidth
         )
-    }
-
-    private func touchpadIndicatorRadius(
-        for touchpadPresentation: TouchpadVirtualControlsPresentation
-    ) -> CGFloat {
-        let minDimension = min(touchpadPresentation.padFrame.width, touchpadPresentation.padFrame.height)
-        return min(max(minDimension * 0.07, 18), 26)
     }
 
     private func axisAccentColor(for kind: VirtualAxisKind, alpha: Float) -> SIMD4<Float> {

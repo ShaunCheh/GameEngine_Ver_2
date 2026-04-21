@@ -81,6 +81,64 @@ struct TouchpadVirtualControlsPresentation: Equatable {
         max(abs(steeringValue), throttleValue)
     }
 
+    var padCornerRadius: CGFloat {
+        let minDimension = min(padFrame.width, padFrame.height)
+        return min(max(minDimension * 0.08, 18), 32)
+    }
+
+    var padStrokeWidth: CGFloat {
+        2
+    }
+
+    var indicatorRadius: CGFloat {
+        let minDimension = min(padFrame.width, padFrame.height)
+        return min(max(minDimension * 0.07, 18), 26)
+    }
+
+    var anchorIndicatorRadius: CGFloat {
+        max(indicatorRadius * 0.72, 12)
+    }
+
+    var indicatorInset: CGFloat {
+        indicatorRadius + 6
+    }
+
+    var indicatorStrokeWidth: CGFloat {
+        2
+    }
+
+    var padFillOpacity: CGFloat {
+        isActive ? 0.10 + activityMagnitude * 0.08 : 0.10
+    }
+
+    var padStrokeOpacity: CGFloat {
+        isActive ? 0.48 + activityMagnitude * 0.24 : 0.42
+    }
+
+    var anchorFillOpacity: CGFloat {
+        0.04
+    }
+
+    var anchorStrokeOpacity: CGFloat {
+        0.30
+    }
+
+    var indicatorFillOpacity: CGFloat {
+        0.22 + activityMagnitude * 0.20
+    }
+
+    var indicatorStrokeOpacity: CGFloat {
+        0.72 + activityMagnitude * 0.18
+    }
+
+    var clampedAnchorIndicatorCenter: CGPoint? {
+        clampedAnchorPoint(inset: indicatorInset)
+    }
+
+    var clampedCurrentIndicatorCenter: CGPoint? {
+        clampedCurrentPoint(inset: indicatorInset)
+    }
+
     func clampedAnchorPoint(inset margin: CGFloat) -> CGPoint? {
         guard let anchorPoint else {
             return nil

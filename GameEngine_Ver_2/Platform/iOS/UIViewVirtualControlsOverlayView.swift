@@ -140,45 +140,45 @@ final class UIViewVirtualControlsOverlayView: UIView {
             return
         }
 
-        let activity = touchpadPresentation.activityMagnitude
         let padPath = UIBezierPath(
             roundedRect: touchpadPresentation.padFrame,
-            cornerRadius: touchpadCornerRadius(for: touchpadPresentation)
+            cornerRadius: touchpadPresentation.padCornerRadius
         )
         let accentColor = UIColor.systemCyan
         let fillColor = touchpadPresentation.isActive
-            ? accentColor.withAlphaComponent(0.10 + activity * 0.08)
-            : UIColor(white: 0.22, alpha: 0.10)
+            ? accentColor.withAlphaComponent(touchpadPresentation.padFillOpacity)
+            : UIColor(white: 0.22, alpha: touchpadPresentation.padFillOpacity)
         let strokeColor = touchpadPresentation.isActive
-            ? accentColor.withAlphaComponent(0.48 + activity * 0.24)
-            : UIColor(white: 0.30, alpha: 0.42)
+            ? accentColor.withAlphaComponent(touchpadPresentation.padStrokeOpacity)
+            : UIColor(white: 0.30, alpha: touchpadPresentation.padStrokeOpacity)
 
         fillColor.setFill()
         padPath.fill()
         strokeColor.setStroke()
-        padPath.lineWidth = 2
+        padPath.lineWidth = touchpadPresentation.padStrokeWidth
         padPath.stroke()
 
         guard touchpadPresentation.isActive else {
             return
         }
 
-        let indicatorRadius = touchpadIndicatorRadius(for: touchpadPresentation)
-        if let anchorPoint = touchpadPresentation.clampedAnchorPoint(inset: indicatorRadius + 6) {
+        if let anchorPoint = touchpadPresentation.clampedAnchorIndicatorCenter {
             drawTouchpadMarker(
                 center: anchorPoint,
-                radius: max(indicatorRadius * 0.72, 12),
-                fillColor: UIColor.white.withAlphaComponent(0.04),
-                strokeColor: UIColor.white.withAlphaComponent(0.30)
+                radius: touchpadPresentation.anchorIndicatorRadius,
+                fillColor: UIColor.white.withAlphaComponent(touchpadPresentation.anchorFillOpacity),
+                strokeColor: UIColor.white.withAlphaComponent(touchpadPresentation.anchorStrokeOpacity),
+                strokeWidth: touchpadPresentation.indicatorStrokeWidth
             )
         }
 
-        if let currentPoint = touchpadPresentation.clampedCurrentPoint(inset: indicatorRadius + 6) {
+        if let currentPoint = touchpadPresentation.clampedCurrentIndicatorCenter {
             drawTouchpadMarker(
                 center: currentPoint,
-                radius: indicatorRadius,
-                fillColor: accentColor.withAlphaComponent(0.22 + activity * 0.20),
-                strokeColor: accentColor.withAlphaComponent(0.72 + activity * 0.18)
+                radius: touchpadPresentation.indicatorRadius,
+                fillColor: accentColor.withAlphaComponent(touchpadPresentation.indicatorFillOpacity),
+                strokeColor: accentColor.withAlphaComponent(touchpadPresentation.indicatorStrokeOpacity),
+                strokeWidth: touchpadPresentation.indicatorStrokeWidth
             )
         }
     }
@@ -187,7 +187,8 @@ final class UIViewVirtualControlsOverlayView: UIView {
         center: CGPoint,
         radius: CGFloat,
         fillColor: UIColor,
-        strokeColor: UIColor
+        strokeColor: UIColor,
+        strokeWidth: CGFloat
     ) {
         let markerRect = CGRect(
             x: center.x - radius,
@@ -199,22 +200,8 @@ final class UIViewVirtualControlsOverlayView: UIView {
         fillColor.setFill()
         markerPath.fill()
         strokeColor.setStroke()
-        markerPath.lineWidth = 2
+        markerPath.lineWidth = strokeWidth
         markerPath.stroke()
-    }
-
-    private func touchpadCornerRadius(
-        for touchpadPresentation: TouchpadVirtualControlsPresentation
-    ) -> CGFloat {
-        let minDimension = min(touchpadPresentation.padFrame.width, touchpadPresentation.padFrame.height)
-        return min(max(minDimension * 0.08, 18), 32)
-    }
-
-    private func touchpadIndicatorRadius(
-        for touchpadPresentation: TouchpadVirtualControlsPresentation
-    ) -> CGFloat {
-        let minDimension = min(touchpadPresentation.padFrame.width, touchpadPresentation.padFrame.height)
-        return min(max(minDimension * 0.07, 18), 26)
     }
 
     private func axisAccentColor(for kind: VirtualAxisKind) -> UIColor {
