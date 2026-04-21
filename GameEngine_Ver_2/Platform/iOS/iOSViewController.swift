@@ -20,11 +20,16 @@ final class iOSViewController: UIViewController {
     ]
 
     private let virtualControlsRenderMode: iOSVirtualControlsRenderMode
+    private let virtualControlsInputMode: VirtualControlsInputMode
     private let splitViewportConfiguration: SplitVerticalViewportConfiguration
     private lazy var meshAssetCatalogResult: Result<MeshAssetCatalog, Error> = makeRacingAssetCatalogResult()
     private lazy var engineCore: any EngineCore = makeEngineCore()
     private let frameDriver = iOSDisplayLinkFrameDriver()
-    private let virtualControlsSystem = VirtualControlsSystem()
+    private lazy var virtualControlsSystem: VirtualControlsSystem = {
+        var configuration = VirtualControlsSystem.Configuration()
+        configuration.inputMode = virtualControlsInputMode
+        return VirtualControlsSystem(configuration: configuration)
+    }()
     private let raceHUDInputSystem = RaceHUDInputSystem()
     private lazy var runtime = GameRuntime(
         engine: engineCore,
@@ -86,9 +91,11 @@ final class iOSViewController: UIViewController {
 
     init(
         virtualControlsRenderMode: iOSVirtualControlsRenderMode = .metal,
+        virtualControlsInputMode: VirtualControlsInputMode = .sliders,
         splitViewportConfiguration: SplitVerticalViewportConfiguration = SplitVerticalViewportConfiguration()
     ) {
         self.virtualControlsRenderMode = virtualControlsRenderMode
+        self.virtualControlsInputMode = virtualControlsInputMode
         self.splitViewportConfiguration = splitViewportConfiguration
         super.init(nibName: nil, bundle: nil)
     }

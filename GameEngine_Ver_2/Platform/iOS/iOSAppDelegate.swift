@@ -13,11 +13,13 @@ import UIKit
 final class iOSAppDelegate: UIResponder, UIApplicationDelegate {
     private struct LaunchConfiguration {
         var virtualControlsRenderMode: iOSVirtualControlsRenderMode = .metal
+        var virtualControlsInputMode: VirtualControlsInputMode = .sliders
         var splitViewportConfiguration = SplitVerticalViewportConfiguration()
     }
 
     private enum LaunchEnvironmentKey {
         static let virtualControlsRenderMode = "GAMEENGINE_IOS_VIRTUAL_CONTROLS_RENDER_MODE"
+        static let virtualControlsInputMode = "GAMEENGINE_IOS_VIRTUAL_CONTROLS_INPUT_MODE"
         static let gameplayHeightRatio = "GAMEENGINE_IOS_GAMEPLAY_HEIGHT_RATIO"
     }
 
@@ -30,6 +32,7 @@ final class iOSAppDelegate: UIResponder, UIApplicationDelegate {
         let launchConfiguration = resolvedLaunchConfiguration()
         let viewController = iOSViewController(
             virtualControlsRenderMode: launchConfiguration.virtualControlsRenderMode,
+            virtualControlsInputMode: launchConfiguration.virtualControlsInputMode,
             splitViewportConfiguration: launchConfiguration.splitViewportConfiguration
         )
         let window = UIWindow(frame: UIScreen.main.bounds)
@@ -51,6 +54,11 @@ final class iOSAppDelegate: UIResponder, UIApplicationDelegate {
             launchConfiguration.virtualControlsRenderMode = renderMode
         }
 
+        if let inputModeValue = environment[LaunchEnvironmentKey.virtualControlsInputMode],
+           let inputMode = VirtualControlsInputMode(launchEnvironmentValue: inputModeValue) {
+            launchConfiguration.virtualControlsInputMode = inputMode
+        }
+
         if let gameplayHeightRatioValue = environment[LaunchEnvironmentKey.gameplayHeightRatio],
            let gameplayHeightRatio = Double(gameplayHeightRatioValue) {
             launchConfiguration.splitViewportConfiguration.gameplayHeightRatio = CGFloat(gameplayHeightRatio)
@@ -61,10 +69,12 @@ final class iOSAppDelegate: UIResponder, UIApplicationDelegate {
 
     private func logLaunchConfiguration(_ launchConfiguration: LaunchConfiguration) {
         let renderModeLabel = launchConfiguration.virtualControlsRenderMode == .metal ? "metal" : "uiView"
+        let inputModeLabel = launchConfiguration.virtualControlsInputMode.rawValue
         NSLog(
-            "[iOSAppDelegate] splitViewport gameplayHeightRatio=%.2f renderMode=%@",
+            "[iOSAppDelegate] splitViewport gameplayHeightRatio=%.2f renderMode=%@ inputMode=%@",
             launchConfiguration.splitViewportConfiguration.gameplayHeightRatio,
-            renderModeLabel
+            renderModeLabel,
+            inputModeLabel
         )
     }
 }
