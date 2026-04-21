@@ -75,7 +75,7 @@ final class SteeringIndicatorMetalPipeline {
         depthStencilPixelFormat: MTLPixelFormat,
         into encoder: MTLRenderCommandEncoder
     ) {
-        guard let layout = SteeringIndicatorLayoutResolver.resolve(
+        guard let layout = DrivingInputHUDLayoutResolver.resolve(
             drivingInputHUD: drivingInputHUD,
             presentation: presentation,
             viewportLayout: viewportLayout
@@ -106,7 +106,7 @@ final class SteeringIndicatorMetalPipeline {
     }
 
     private func encodeArc(
-        layout: SteeringIndicatorResolvedLayout,
+        layout: DrivingInputHUDResolvedLayout,
         presentation: PresentationState,
         colorPixelFormat: MTLPixelFormat,
         depthStencilPixelFormat: MTLPixelFormat,
@@ -134,7 +134,7 @@ final class SteeringIndicatorMetalPipeline {
     }
 
     private func encodeTriangle(
-        layout: SteeringIndicatorResolvedLayout,
+        layout: DrivingInputHUDResolvedLayout,
         presentation: PresentationState,
         colorPixelFormat: MTLPixelFormat,
         depthStencilPixelFormat: MTLPixelFormat,
@@ -309,7 +309,7 @@ final class SteeringIndicatorMetalPipeline {
     }
 
     private func arcUniforms(
-        for layout: SteeringIndicatorResolvedLayout,
+        for layout: DrivingInputHUDResolvedLayout,
         presentation: PresentationState
     ) -> SteeringIndicatorArcUniforms? {
         let outerRadius = layout.arcRadius + (layout.arcThickness * 0.5) + 2
@@ -341,7 +341,7 @@ final class SteeringIndicatorMetalPipeline {
     }
 
     private func triangleVertices(
-        for layout: SteeringIndicatorResolvedLayout,
+        for layout: DrivingInputHUDResolvedLayout,
         presentation: PresentationState
     ) -> [SteeringIndicatorTriangleVertex]? {
         let directionToCenter = CGVector(

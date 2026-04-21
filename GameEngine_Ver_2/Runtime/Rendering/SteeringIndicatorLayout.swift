@@ -52,14 +52,20 @@ struct DrivingInputHUDSemantics: Equatable {
     static let racingDefault = DrivingInputHUDSemantics()
 }
 
-struct SteeringIndicatorResolvedLayout: Equatable {
+struct DrivingInputHUDResolvedLayout: Equatable {
     var viewportFrame: CGRect
     var layoutBounds: CGRect
     var steeringInput: CGFloat
+    var throttleInput: CGFloat
     var sharedArcGeometry: DrivingInputHUDSharedArcGeometry
     var indicatorAngleRadians: CGFloat
     var indicatorCenter: CGPoint
     var indicatorSize: CGFloat
+    var throttleSectorInnerRadius: CGFloat
+    var throttleSectorOuterRadius: CGFloat
+    var throttleFillRatio: CGFloat
+    var throttleFillDirection: DrivingInputHUDThrottleFillDirection
+    var showsThrottleBackgroundSector: Bool
 
     var arcCenter: CGPoint {
         sharedArcGeometry.center
@@ -80,19 +86,57 @@ struct SteeringIndicatorResolvedLayout: Equatable {
     var arcEndAngleRadians: CGFloat {
         sharedArcGeometry.endAngleRadians
     }
+
+    var arcSweepRadians: CGFloat {
+        sharedArcGeometry.sweepRadians
+    }
+
+    var throttleSectorStartAngleRadians: CGFloat {
+        sharedArcGeometry.startAngleRadians
+    }
+
+    var throttleSectorEndAngleRadians: CGFloat {
+        sharedArcGeometry.endAngleRadians
+    }
+
+    var throttleBackgroundInnerRadius: CGFloat {
+        throttleSectorInnerRadius
+    }
+
+    var throttleBackgroundOuterRadius: CGFloat {
+        throttleSectorOuterRadius
+    }
+
+    var throttleSectorThickness: CGFloat {
+        max(throttleSectorOuterRadius - throttleSectorInnerRadius, 0)
+    }
+
+    var throttleFilledInnerRadius: CGFloat {
+        switch throttleFillDirection {
+        case .radialOutward:
+            throttleSectorInnerRadius
+        }
+    }
+
+    var throttleFilledOuterRadius: CGFloat {
+        switch throttleFillDirection {
+        case .radialOutward:
+            throttleSectorInnerRadius + (throttleSectorThickness * throttleFillRatio)
+        }
+    }
 }
 
-/// Resolves the steering indicator against the gameplay viewport instead of the
-/// whole screen so the future overlay renderer can stay aligned with the 3D
-/// scene area in split-screen racing layouts.
-enum SteeringIndicatorLayoutResolver {
+/// Resolves the unified driving-input HUD against the gameplay viewport instead
+/// of the whole screen so steering and throttle stay aligned with the 3D scene
+/// area in split-screen racing layouts.
+enum DrivingInputHUDLayoutResolver {
     private static let semantics = DrivingInputHUDSemantics.racingDefault
 
     static func resolve(
         drivingInputHUD: RenderDrivingInputHUDSnapshot,
         presentation: PresentationState,
         viewportLayout: ViewportLayout
-    ) -> SteeringIndicatorResolvedLayout? {
+    ) -> DrivingInputHUDResolvedLayout? {
         guard let viewport = ViewportLayoutGeometry.resolvedViewport(
             for: .gameplay,
             in: viewportLayout
@@ -114,6 +158,7 @@ enum SteeringIndicatorLayoutResolver {
 
         let shorterEdge = min(layoutBounds.width, layoutBounds.height)
         let steeringInput = clamped(CGFloat(drivingInputHUD.steeringInput), min: -1, max: 1)
+        let throttleInput = clamped(CGFloat(drivingInputHUD.throttleInput), min: 0, max: 1)
         let sharedArcSemantics = Self.semantics.sharedArc
         let indicatorSize = clamped(
             shorterEdge * sharedArcSemantics.indicatorSizeRatio,
@@ -135,15 +180,22 @@ enum SteeringIndicatorLayoutResolver {
             radius: sharedArcGeometry.radius,
             angleRadians: indicatorAngleRadians
         )
+        let throttleSectorGeometry = throttleSectorGeometry(sharedArcGeometry: sharedArcGeometry)
 
-        return SteeringIndicatorResolvedLayout(
+        return DrivingInputHUDResolvedLayout(
             viewportFrame: viewportFrame.integral,
             layoutBounds: layoutBounds.integral,
             steeringInput: steeringInput,
+            throttleInput: throttleInput,
             sharedArcGeometry: sharedArcGeometry,
             indicatorAngleRadians: indicatorAngleRadians,
             indicatorCenter: indicatorCenter,
-            indicatorSize: indicatorSize
+            indicatorSize: indicatorSize,
+            throttleSectorInnerRadius: throttleSectorGeometry.innerRadius,
+            throttleSectorOuterRadius: throttleSectorGeometry.outerRadius,
+            throttleFillRatio: throttleInput,
+            throttleFillDirection: Self.semantics.throttleSector.fillDirection,
+            showsThrottleBackgroundSector: Self.semantics.throttleSector.showsBackgroundSector
         )
     }
 
@@ -193,6 +245,31 @@ enum SteeringIndicatorLayoutResolver {
             endAngleRadians: sharedArcSemantics.topCenterAngleRadians + halfSweep,
             sweepRadians: sharedArcSemantics.sweepRadians
         )
+    }
+
+    private static func throttleSectorGeometry(
+        sharedArcGeometry: DrivingInputHUDSharedArcGeometry
+    ) -> (innerRadius: CGFloat, outerRadius: CGFloat) {
+        let throttleSemantics = Self.semantics.throttleSector
+
+        switch throttleSemantics.placement {
+        case .insideSharedArc:
+            let steeringInnerRadius = max(
+                sharedArcGeometry.radius - (sharedArcGeometry.thickness * 0.5),
+                0
+            )
+            let sectorOuterRadius = max(
+                steeringInnerRadius - throttleSemantics.radialInsetFromSteeringArcPoints,
+                0
+            )
+            let preferredSectorThickness = max(
+                throttleSemantics.minimumSectorThicknessPoints,
+                sharedArcGeometry.radius * throttleSemantics.maximumSectorThicknessRatio
+            )
+            let sectorThickness = min(preferredSectorThickness, sectorOuterRadius)
+            let sectorInnerRadius = max(sectorOuterRadius - sectorThickness, 0)
+            return (sectorInnerRadius, sectorOuterRadius)
+        }
     }
 
     private static func pointOnArc(
