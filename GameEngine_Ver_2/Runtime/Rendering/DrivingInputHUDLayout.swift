@@ -30,13 +30,14 @@ enum DrivingInputHUDThrottleSectorPlacement: Equatable {
     case insideSharedArc
 }
 
-enum DrivingInputHUDThrottleFillDirection: Equatable {
+enum DrivingInputHUDThrottleFillMode: Equatable {
+    case angularSweep
     case radialOutward
 }
 
 struct DrivingInputHUDThrottleSectorSemantics: Equatable {
     var placement: DrivingInputHUDThrottleSectorPlacement = .insideSharedArc
-    var fillDirection: DrivingInputHUDThrottleFillDirection = .radialOutward
+    var fillMode: DrivingInputHUDThrottleFillMode = .angularSweep
     var showsBackgroundSector: Bool = true
     var radialInsetFromSteeringArcPoints: CGFloat = 6
     var minimumSectorThicknessPoints: CGFloat = 16
@@ -64,7 +65,7 @@ struct DrivingInputHUDResolvedLayout: Equatable {
     var throttleSectorInnerRadius: CGFloat
     var throttleSectorOuterRadius: CGFloat
     var throttleFillRatio: CGFloat
-    var throttleFillDirection: DrivingInputHUDThrottleFillDirection
+    var throttleFillMode: DrivingInputHUDThrottleFillMode
     var showsThrottleBackgroundSector: Bool
 
     var arcCenter: CGPoint {
@@ -99,6 +100,10 @@ struct DrivingInputHUDResolvedLayout: Equatable {
         sharedArcGeometry.endAngleRadians
     }
 
+    var throttleSectorSweepRadians: CGFloat {
+        sharedArcGeometry.sweepRadians
+    }
+
     var throttleBackgroundInnerRadius: CGFloat {
         throttleSectorInnerRadius
     }
@@ -112,17 +117,39 @@ struct DrivingInputHUDResolvedLayout: Equatable {
     }
 
     var throttleFilledInnerRadius: CGFloat {
-        switch throttleFillDirection {
-        case .radialOutward:
+        switch throttleFillMode {
+        case .angularSweep, .radialOutward:
             throttleSectorInnerRadius
         }
     }
 
     var throttleFilledOuterRadius: CGFloat {
-        switch throttleFillDirection {
+        switch throttleFillMode {
+        case .angularSweep:
+            throttleSectorOuterRadius
         case .radialOutward:
             throttleSectorInnerRadius + (throttleSectorThickness * throttleFillRatio)
         }
+    }
+
+    var throttleFilledStartAngleRadians: CGFloat {
+        switch throttleFillMode {
+        case .angularSweep, .radialOutward:
+            throttleSectorStartAngleRadians
+        }
+    }
+
+    var throttleFilledEndAngleRadians: CGFloat {
+        switch throttleFillMode {
+        case .angularSweep:
+            throttleSectorStartAngleRadians + (throttleSectorSweepRadians * throttleFillRatio)
+        case .radialOutward:
+            throttleSectorEndAngleRadians
+        }
+    }
+
+    var showsThrottleFillSector: Bool {
+        throttleFillRatio > 0.001
     }
 }
 
@@ -194,7 +221,7 @@ enum DrivingInputHUDLayoutResolver {
             throttleSectorInnerRadius: throttleSectorGeometry.innerRadius,
             throttleSectorOuterRadius: throttleSectorGeometry.outerRadius,
             throttleFillRatio: throttleInput,
-            throttleFillDirection: Self.semantics.throttleSector.fillDirection,
+            throttleFillMode: Self.semantics.throttleSector.fillMode,
             showsThrottleBackgroundSector: Self.semantics.throttleSector.showsBackgroundSector
         )
     }

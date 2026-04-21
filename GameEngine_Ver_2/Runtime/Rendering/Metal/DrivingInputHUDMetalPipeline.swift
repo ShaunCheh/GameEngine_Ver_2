@@ -161,12 +161,13 @@ final class DrivingInputHUDMetalPipeline {
         depthStencilPixelFormat: MTLPixelFormat,
         into encoder: MTLRenderCommandEncoder
     ) {
-        guard let uniforms = sectorUniforms(
+        guard layout.showsThrottleFillSector,
+              let uniforms = sectorUniforms(
             center: layout.arcCenter,
             innerRadius: layout.throttleFilledInnerRadius,
             outerRadius: layout.throttleFilledOuterRadius,
-            startAngleRadians: layout.throttleSectorStartAngleRadians,
-            endAngleRadians: layout.throttleSectorEndAngleRadians,
+            startAngleRadians: layout.throttleFilledStartAngleRadians,
+            endAngleRadians: layout.throttleFilledEndAngleRadians,
             fillColor: rgba(
                 1.0,
                 0.72,
